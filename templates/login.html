@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Page</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 400px;
+      margin: 40px auto;
+      padding: 0 16px;
+    }
+    .field {
+      margin-bottom: 16px;
+    }
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      padding: 8px;
+      margin-top: 4px;
+      box-sizing: border-box;
+    }
+    .password-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .password-wrapper input {
+      padding-right: 60px;
+    }
+    .toggle-btn {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-40%);
+      background: none;
+      border: none;
+      color: #555;
+      font-size: 0.85em;
+      cursor: pointer;
+    }
+    .links {
+      margin-top: 16px;
+      font-size: 0.9em;
+    }
+  </style>
+</head>
+<body>
+  <h1>Login</h1>
+
+  <form id="login-form" action="/login" method="POST">
+    <div class="field">
+      <label for="username-email">Username or Email</label>
+      <input id="username-email" name="UsernameEmail" type="text" maxlength="64" required>
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="password-wrapper">
+        <input id="password" name="Password" type="password" maxlength="64" required>
+        <button type="button" id="toggle-password" class="toggle-btn">Show</button>
+      </div>
+    </div>
+
+    <p id="form-error" style="color: #cf222e; font-weight: bold;"></p>
+
+    <button type="submit">Submit</button>
+  </form>
+
+  <div class="links">
+    Don't have an account? <a href="/signup">Sign up</a>
+  </div>
+
+  <script>
+    const form = document.getElementById('login-form');
+    const usernameEmail = document.getElementById('username-email');
+    const password = document.getElementById('password');
+    const toggleBtn = document.getElementById('toggle-password');
+    const formError = document.getElementById('form-error');
+
+    toggleBtn.addEventListener('click', () => {
+      const isHidden = password.type === 'password';
+      password.type = isHidden ? 'text' : 'password';
+      toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+    });
+
+    form.addEventListener('submit', (event) => {
+      if (usernameEmail.value.trim() === '' || password.value === '') {
+        event.preventDefault();
+        formError.textContent = 'Please enter both your username/email and password.';
+      } else {
+        formError.textContent = '';
+      }
+    });
+  </script>
+</body>
+</html>

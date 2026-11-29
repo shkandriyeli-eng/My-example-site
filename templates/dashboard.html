@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard</title>
+  <style>
+    :root {
+      --bg: #ffffff; --card: #ffffff; --text: #111111; --muted: #555555;
+      --border: #dddddd; --sub-bg: #f6f8fa; --accent: {{ user.accent_color }};
+    }
+    body.dark {
+      --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #8b949e;
+      --border: #30363d; --sub-bg: #21262d;
+    }
+    body { font-family: system-ui, sans-serif; max-width: 820px; margin: 0 auto; padding: 16px; background: var(--bg); color: var(--text); }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .menu-btn { background: none; border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+    .menu-btn span { display: block; width: 20px; height: 2px; background-color: var(--text); }
+    header h1 { font-size: 1.25rem; margin: 0; }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: bold; font-size: 0.9rem; background: {{ user.avatar_color }}; }
+    .drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 10; }
+    .drawer-backdrop.open { display: block; }
+    .drawer { position: fixed; top: 0; left: -260px; width: 240px; height: 100%; background: var(--card); border-right: 1px solid var(--border); padding: 16px; box-sizing: border-box; transition: left 0.2s ease; z-index: 20; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+    .drawer.open { left: 0; }
+    .drawer-close { align-self: flex-end; background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--muted); }
+    .drawer button.nav-item { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 6px; color: var(--text); background: none; border: none; font-size: 0.95rem; font-family: inherit; cursor: pointer; }
+    .drawer button.nav-item:hover, .drawer button.nav-item.active { background: var(--accent); color: #fff; font-weight: 600; }
+    .profile-nav { border-bottom: 1px solid var(--border) !important; padding-bottom: 12px !important; margin-bottom: 4px; border-radius: 0 !important; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 18px; overflow-x: auto; }
+    .card h2 { margin-top: 0; font-size: 1.08rem; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .field { margin-bottom: 12px; flex: 1; min-width: 160px; }
+    input, select, textarea { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: inherit; }
+    button.btn { padding: 8px 14px; cursor: pointer; background: var(--accent); color: #fff; border: none; border-radius: 4px; font-weight: 600; }
+    .small-btn { padding: 4px 8px; font-size: 0.82em; cursor: pointer; border-radius: 4px; border: 1px solid var(--border); background: var(--sub-bg); color: var(--text); }
+    .warn-btn { background: #d97706; color: #fff; border: none; }
+    .danger-btn { background: #cf222e; color: #fff; border: none; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.75em; font-weight: bold; }
+    .badge-founder { background: #fbefff; color: #8250df; }
+    .badge-admin { background: #ddf4ff; color: #0969da; }
+    .badge-dummy { background: #e5e7eb; color: #374151; }
+    .badge-title { background: var(--accent); color: #fff; }
+    .badge-suspended { background: #ffebe9; color: #cf222e; }
+    .badge-active { background: #dafbe1; color: #1a7f37; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88em; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    .alert-ok { color: #1a7f37; font-weight: bold; margin-bottom: 12px; }
+    .alert-err { color: #cf222e; font-weight: bold; margin-bottom: 12px; }
+    .ttt-grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 4px; margin: 8px 0; }
+    .ttt-cell { width: 56px; height: 56px; font-size: 1.4rem; font-weight: bold; cursor: pointer; background: var(--sub-bg); color: var(--text); border: 1px solid var(--border); }
+    .wordle-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .w-box { width: 42px; height: 42px; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.2rem; text-transform: uppercase; }
+    .w-green { background: #1a7f37; color: #fff; border-color: #1a7f37; }
+    .w-yellow { background: #d97706; color: #fff; border-color: #d97706; }
+    .w-gray { background: #6e7781; color: #fff; border-color: #6e7781; }
+  </style>
+</head>
+<body class="{{ 'dark' if user.dark_mode else '' }}">
+
+  <div id="backdrop" class="drawer-backdrop"></div>
+  <nav id="drawer" class="drawer">
+    <button id="close-menu" class="drawer-close">&times;</button>
+    <button type="button" id="nav-profile" class="nav-item profile-nav">👤 Profile ({{ user.username }})</button>
+    <button type="button" id="nav-links" class="nav-item active">🔗 Links & Bundles</button>
+    <button type="button" id="nav-qr" class="nav-item">📱 QR Studio</button>
+    <button type="button" id="nav-notes" class="nav-item">📋 Clipboard & Secrets</button>
+    <button type="button" id="nav-social" class="nav-item">💬 Social & Polls</button>
+    <button type="button" id="nav-games" class="nav-item">🎮 Games</button>
+    <button type="button" id="nav-dev" class="nav-item">🛠️ Dev Tools</button>
+    {% if user.is_admin %}
+      <button type="button" id="nav-admin" class="nav-item">🛡️ Admin Panel</button>
+    {% endif %}
+  </nav>
+
+  <header>
+    <div class="header-left">
+      <button id="open-menu" class="menu-btn"><span></span><span></span><span></span></button>
+      <h1 id="page-title">Links & Bundles</h1>
+    </div>
+    <div class="row">
+      <button type="button" class="small-btn" onclick="quickToggleDark()">🌓</button>
+      <div class="avatar">{{ user.username|upper }}</div>
+    </div>
+  </header>
+
+  <div id="live-alert" class="alert-ok" style="display:none;"></div>
+  {% if msg %}<div class="alert-ok">✓ {{ msg }}</div>{% endif %}
+  {% if err %}<div class="alert-err">✗ {{ err }}</div>{% endif %}
+  <!-- TAB 1: LINKS & BUNDLES -->
+  <div id="view-links" class="view active">
+    <div class="card">
+      <h2>🔗 Create Advanced Short Link</h2>
+      <form onsubmit="createLink(event)">
+        <div class="row">
+          <div class="field"><label>Destination URL</label><input id="l-url" type="text" placeholder="https://example.com" required></div>
+          <div class="field"><label>Custom Alias (Optional)</label><input id="l-code" type="text" placeholder="my-link"></div>
+          <div class="field"><label>Folder / Tag</label><input id="l-tag" type="text" value="General"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>PIN Protection (Optional)</label><input id="l-pin" type="text" placeholder="1234"></div>
+          <div class="field"><label>Expires At (Optional)</label><input id="l-exp" type="datetime-local"></div>
+          <div class="field"><label>Max Clicks (0 = Unlimited)</label><input id="l-max" type="number" value="0" min="0"></div>
+        </div>
+        <label style="display:block; margin-bottom:10px;"><input id="l-prev" type="checkbox" style="width:auto;"> Show 3-second safety redirect preview page</label>
+        <button type="submit" class="btn">Create Short Link</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>📦 Bulk Shortener & Link Bundle (.zip Page)</h2>
+      <form onsubmit="createBulk(event)">
+        <div class="field"><label>Paste Multiple URLs (One per line)</label><textarea id="b-urls" rows="3" placeholder="https://google.com&#10;https://github.com"></textarea></div>
+        <div class="row">
+          <div class="field"><label>Bundle Title</label><input id="b-title" type="text" value="My Link Bundle"></div>
+          <div class="field"><label>Tag</label><input id="b-tag" type="text" value="Bundle"></div>
+        </div>
+        <label style="display:block; margin-bottom:10px;"><input id="b-make" type="checkbox" checked style="width:auto;"> Create a shareable <code>/b/code</code> bundle page for these links</label>
+        <button type="submit" class="btn">Shorten All & Create Bundle</button>
+      </form>
+
+      {% if bundles %}
+      <h3 style="font-size:0.95rem; margin-top:16px;">Your Link Bundles</h3>
+      <table>
+        <thead><tr><th>Bundle Link</th><th>Title</th><th>Links</th><th>Views</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for b in bundles %}
+          <tr id="bundle-row-{{ b.id }}">
+            <td><a href="/b/{{ b.code }}" target="_blank">/b/{{ b.code }}</a></td>
+            <td>{{ b.title }}</td>
+            <td>{{ b['items']|length }}</td>
+            <td>{{ b.clicks }}</td>
+            <td>
+              <button type="button" class="small-btn" onclick="copyText('{{ request.host_url }}b/{{ b.code }}', this)">Copy</button>
+              <button type="button" class="small-btn danger-btn" onclick="delBundle({{ b.id }})">Delete</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <h2 style="margin:0;">Your Short Links</h2>
+        <div class="row">
+          <input id="tag-filter" type="text" placeholder="Filter by tag..." oninput="filterLinks()" style="width:140px; margin:0;">
+          <button type="button" class="small-btn" onclick="downloadSelectedQrZip()">⬇️ Download Selected QRs (.zip)</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th><input type="checkbox" onclick="toggleAllQrChecks(this)" style="width:auto;"></th><th>Short URL</th><th>Tag</th><th>Rules</th><th>Clicks</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for l in links %}
+          <tr id="link-row-{{ l.id }}" class="link-item" data-tag="{{ l.tag|lower }}">
+            <td><input type="checkbox" class="qr-check" value="{{ l.code }}" style="width:auto;"></td>
+            <td><a href="/s/{{ l.code }}" target="_blank">/s/{{ l.code }}</a><br><small style="color:var(--muted);">{{ l.target_url[:38] }}</small></td>
+            <td><span class="badge badge-admin">{{ l.tag }}</span></td>
+            <td>
+              {% if l.pin %}🔒PIN {% endif %}
+              {% if l.max_clicks > 0 %}🎯{{ l.max_clicks }} {% endif %}
+              {% if l.expires_at %}⏳Exp {% endif %}
+              {% if l.show_preview %}👁️Prev{% endif %}
+            </td>
+            <td>{{ l.clicks }}</td>
+            <td>
+              <button type="button" class="small-btn" onclick="copyText('{{ request.host_url }}s/{{ l.code }}', this)">Copy</button>
+              <button type="button" class="small-btn" onclick="sendToQr('{{ request.host_url }}s/{{ l.code }}')">QR</button>
+              <button type="button" class="small-btn danger-btn" onclick="delLink({{ l.id }})">Del</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB 2: QR STUDIO -->
+  <div id="view-qr" class="view">
+    <div class="card">
+      <h2>📱 Custom QR Studio</h2>
+      <div class="row">
+        <div class="field">
+          <label>QR Preset Type</label>
+          <select id="qr-type" onchange="updateQrPresetFields()">
+            <option value="url">URL / Plain Text</option>
+            <option value="wifi">Wi-Fi Login</option>
+            <option value="vcard">vCard Contact</option>
+            <option value="sms">SMS Message</option>
+            <option value="email">Email Draft</option>
+            <option value="event">Calendar Event</option>
+          </select>
+        </div>
+        <div class="field"><label>Center Text / Logo (Max 8 chars)</label><input id="qr-logo" type="text" placeholder="VIP" maxlength="8" oninput="renderQr()"></div>
+      </div>
+
+      <div id="qr-preset-inputs">
+        <div class="field"><label>URL or Text</label><input id="qr-data" type="text" placeholder="https://example.com" oninput="renderQr()"></div>
+      </div>
+
+      <div class="row">
+        <div class="field"><label>QR Color</label><input id="qr-fg" type="color" value="#000000" onchange="renderQr()"></div>
+        <div class="field"><label>Background</label><input id="qr-bg" type="color" value="#ffffff" onchange="renderQr()"></div>
+        <div class="field">
+          <label>Download Format</label>
+          <select id="qr-fmt"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select>
+        </div>
+      </div>
+
+      <div id="qr-box" style="margin:12px 0; padding:12px; background:#fff; display:inline-block; border-radius:6px; border:1px solid var(--border);"></div>
+
+      <div class="row">
+        <button type="button" class="btn" onclick="downloadQr()">Download QR</button>
+        <button type="button" class="small-btn" onclick="copyQr()">Copy Image</button>
+        <input id="qr-save-label" type="text" placeholder="Label to save..." style="width:160px; margin:0;">
+        <button type="button" class="small-btn" onclick="saveQrPreset()">💾 Save to Library</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Saved QR Library</h2>
+      <table>
+        <thead><tr><th>Label</th><th>Content</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for q in saved_qrs %}
+          <tr id="qr-row-{{ q.id }}">
+            <td><strong>{{ q.label }}</strong></td>
+            <td style="max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ q.payload }}</td>
+            <td>
+              <button type="button" class="small-btn"
+                data-payload="{{ q.payload }}"
+                data-fg="{{ q.fg_color }}"
+                data-bg="{{ q.bg_color }}"
+                data-logo="{{ q.logo_text }}"
+                onclick="loadSavedQrBtn(this)">Load</button>
+              <button type="button" class="small-btn danger-btn" onclick="delSavedQr({{ q.id }})">Delete</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <!-- TAB 3: CLIPBOARD & SECRET NOTES -->
+  <div id="view-notes" class="view">
+    <div class="card">
+      <h2>📋 Quick Cloud Clipboard</h2>
+      <p style="font-size:0.85em; color:var(--muted);">Last saved: <span id="clip-ts">{{ clipboard.updated_at }}</span></p>
+      <textarea id="clip-text" rows="5" placeholder="Paste text here to access it across your devices...">{{ clipboard.content }}</textarea>
+      <div class="row" style="margin-top:10px;">
+        <button type="button" class="btn" onclick="saveClipboard()">Save Clipboard</button>
+        <button type="button" class="small-btn" onclick="copyText(document.getElementById('clip-text').value, this)">Copy Text</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🔥 Burn-After-Reading Secret Note</h2>
+      <div class="field"><label>Secret Message</label><textarea id="sec-content" rows="3" placeholder="Write a confidential message..."></textarea></div>
+      <div class="field"><label>Max Views Before Self-Destruct (Default: 1)</label><input id="sec-views" type="number" value="1" min="1" max="100"></div>
+      <button type="button" class="btn" onclick="createSecret()">Generate Secret Link</button>
+      <div id="sec-result" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- TAB 4: SOCIAL, DMS, POLLS & REPORTS -->
+  <div id="view-social" class="view">
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+        <h2 style="margin:0;">💬 Global Live Chat</h2>
+        <div class="row">
+          {% if user.is_admin %}
+            <button type="button" class="small-btn warn-btn" onclick="clearDummyChat()">Clear Bot Chat</button>
+            <input id="chat-keep" type="number" value="10" min="0" style="width:55px; margin:0;" title="Keep newest N messages">
+            <button type="button" class="small-btn danger-btn" onclick="clearOldChat()">Keep Newest</button>
+          {% endif %}
+          <button type="button" class="small-btn" onclick="location.href='/dashboard?t={{ token }}&tab=social'">↻</button>
+        </div>
+      </div>
+      <div style="max-height:220px; overflow-y:auto; background:var(--sub-bg); padding:10px; border-radius:6px; margin-bottom:10px;">
+        {% for m in chat %}
+        <div id="chat-{{ m.id }}" style="margin-bottom:6px; font-size:0.9em;">
+          <strong>{{ m.username }}</strong> <small style="color:var(--muted);">[{{ m.created_at }}]</small>: {{ m.message }}
+          {% if user.is_admin %}<button type="button" class="small-btn danger-btn" style="padding:1px 5px;" onclick="delChat({{ m.id }})">x</button>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <form class="row" onsubmit="sendChat(event)">
+        <input id="chat-input" type="text" placeholder="Say something..." style="flex:1; margin:0;" required>
+        <button type="submit" class="btn">Send</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>✉️ Private Direct Messages (Grouped)</h2>
+      <form onsubmit="sendDm(event)" style="margin-bottom:14px;">
+        <div class="row">
+          <div class="field"><label>Recipient Username</label><input id="dm-to" type="text" placeholder="username" required></div>
+          <div class="field"><label>Message</label><input id="dm-msg" type="text" placeholder="Private message..." required></div>
+        </div>
+        <button type="submit" class="btn">Send DM</button>
+      </form>
+      {% for partner, thread in dm_groups.items() %}
+      <details open style="border:1px solid var(--border); border-radius:6px; padding:8px 12px; margin-bottom:8px;">
+        <summary style="cursor:pointer; font-weight:bold;">Conversation with {{ partner }} ({{ thread|length }})</summary>
+        <div style="margin-top:8px; font-size:0.88em;">
+          {% for d in thread %}
+          <div id="dm-{{ d.id }}" style="padding:5px 0; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+            <div><strong>{{ d.sender_name }}</strong> <small style="color:var(--muted);">({{ d.created_at }})</small>: {{ d.message }}</div>
+            <button type="button" class="small-btn danger-btn" style="padding:1px 6px;" onclick="delDm({{ d.id }})">Del</button>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+
+    <div class="card">
+      <h2>📊 Community Polls</h2>
+      <form onsubmit="createPoll(event)" style="margin-bottom:16px;">
+        <div class="field"><label>Poll Question</label><input id="poll-q" type="text" placeholder="What feature should we add next?" required></div>
+        <div class="field"><label>Options (One per line)</label><textarea id="poll-opts" rows="3" placeholder="Option A&#10;Option B" required></textarea></div>
+        <label style="display:block; margin-bottom:10px;"><input id="poll-other" type="checkbox" checked style="width:auto;"> Include "Other: _____" custom text option</label>
+        <button type="submit" class="btn">Create Poll</button>
+      </form>
+
+      {% for p in polls %}
+      <div id="poll-card-{{ p.id }}" style="padding:10px; border:1px solid var(--border); border-radius:6px; margin-bottom:10px;">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>{{ p.question }}</strong> <small style="color:var(--muted);">by {{ p.creator }} ({{ p.total_votes }} votes)</small>
+            {% if p.user_vote is not none %}<span class="badge badge-active">Voted (Click any option to change)</span>{% endif %}
+          </div>
+          {% if user.is_admin %}<button type="button" class="small-btn danger-btn" onclick="delPoll({{ p.id }})">Delete Poll</button>{% endif %}
+        </div>
+
+        <div style="margin-top:8px;">
+          {% for o in p.options %}
+            {% if o.is_other %}
+              <div class="row" style="margin-top:6px;">
+                <input id="other-in-{{ p.id }}" type="text" placeholder="Other: type your answer..." value="{{ p.user_custom if p.user_vote == o.idx else '' }}" style="flex:1; margin:0; {{ 'border-color:var(--accent);' if p.user_vote == o.idx else '' }}">
+                <button type="button" class="small-btn" onclick="voteOtherPoll({{ p.id }}, {{ o.idx }})">Vote Other ({{ o.votes }})</button>
+              </div>
+            {% else %}
+              <button type="button" class="small-btn" style="display:block; width:100%; text-align:left; margin-bottom:4px; {{ 'border-color:var(--accent); font-weight:bold;' if p.user_vote == o.idx else '' }}" onclick="votePoll({{ p.id }}, {{ o.idx }})">
+                {{ '✓ ' if p.user_vote == o.idx else '' }}{{ o.text }} — {{ o.votes }} votes
+              </button>
+            {% endif %}
+          {% endfor %}
+
+          {% if p.other_answers %}
+            <div style="margin-top:6px; font-size:0.84em; color:var(--muted);">
+              <strong>"Other" responses:</strong> {{ p.other_answers | join(', ') }}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+
+    <div class="card">
+      <h2>🚩 Report User / Spam</h2>
+      <form onsubmit="sendReport(event)" class="row">
+        <input id="rep-user" type="text" placeholder="Username to report" style="flex:1; margin:0;" required>
+        <input id="rep-reason" type="text" placeholder="Reason..." style="flex:2; margin:0;" required>
+        <button type="submit" class="danger-btn">Submit Report</button>
+      </form>
+    </div>
+  </div>
+  <!-- TAB 5: GAMES -->
+  <div id="view-games" class="view">
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <h2 style="margin:0;">♟️ Chess & Variants Arena</h2>
+        <span id="my-variant-elo" class="badge badge-founder" style="font-size:0.9em;">
+          ELO: {{ chess_ratings[chess_variant_view].elo }} ({{ chess_ratings[chess_variant_view].wins }}W / {{ chess_ratings[chess_variant_view].losses }}L)
+        </span>
+      </div>
+
+      <div class="row" style="margin-bottom:8px;">
+        <select id="chess-variant" onchange="location.href='/dashboard?t={{ token }}&tab=games&cv=' + this.value" style="width:185px; margin:0;">
+          <option value="standard" {{ 'selected' if chess_variant_view == 'standard' else '' }}>♟️ Standard Chess</option>
+          <option value="antichess" {{ 'selected' if chess_variant_view == 'antichess' else '' }}>🔄 Antichess (Lose All)</option>
+          <option value="atomic" {{ 'selected' if chess_variant_view == 'atomic' else '' }}>💥 Atomic Chess</option>
+          <option value="koth" {{ 'selected' if chess_variant_view == 'koth' else '' }}>⛰️ King of the Hill</option>
+          <option value="racing" {{ 'selected' if chess_variant_view == 'racing' else '' }}>🏁 Racing Kings</option>
+          <option value="threecheck" {{ 'selected' if chess_variant_view == 'threecheck' else '' }}>3️⃣ Three-Check</option>
+          <option value="crazyhouse" {{ 'selected' if chess_variant_view == 'crazyhouse' else '' }}>🏠 Crazyhouse</option>
+          <option value="horde" {{ 'selected' if chess_variant_view == 'horde' else '' }}>🧟 Horde</option>
+        </select>
+        <div class="row" style="gap:6px; background:var(--sub-bg); padding:4px 8px; border-radius:4px; border:1px solid var(--border);">
+          <label for="chess-bot-elo" style="font-size:0.85em; white-space:nowrap;">🤖 Bot ELO: <strong id="bot-elo-val">600</strong></label>
+          <input id="chess-bot-elo" type="range" min="100" max="2200" step="1" value="600" oninput="document.getElementById('bot-elo-val').textContent=this.value" style="width:120px; margin:0;">
+        </div>
+        <button type="button" class="btn" onclick="startChess('bot')">Play Computer</button>
+        <button type="button" class="small-btn" onclick="joinChessRandom()">🎲 Random Match</button>
+      </div>
+
+      <form onsubmit="challengeChessFriend(event)" class="row" style="margin-bottom:14px;">
+        <input id="chess-opp" type="text" placeholder="Friend or dummy username..." style="flex:1; margin:0;" required>
+        <button type="submit" class="small-btn">Challenge Friend</button>
+      </form>
+
+      {% if chess_games %}
+      <div class="row" style="margin-bottom:10px;">
+        <select id="chess-select" onchange="loadSelectedChess()" style="flex:1; margin:0;">
+          {% for cg in chess_games %}
+            <option value="{{ cg.id }}"
+              data-fen="{{ cg.fen }}"
+              data-pgn="{{ cg.moves_pgn }}"
+              data-status="{{ cg.status }}"
+              data-white="{{ cg.white_user }}"
+              data-black="{{ cg.black_user }}"
+              data-check="{{ cg.check_sq }}"
+              data-variant="{{ cg.variant or 'standard' }}">
+              #{{ cg.id }} [{{ cg.variant_label }}]: ⬜ {{ cg.white_user }} vs ⬛ {{ cg.black_user }} — [{{ cg.status }}]
+            </option>
+          {% endfor %}
+        </select>
+        <button type="button" class="small-btn" onclick="openStepReview()">📊 Step-by-Step Review</button>
+        <button type="button" class="small-btn danger-btn" onclick="deleteSelectedChess()">Delete</button>
+      </div>
+
+      <div id="chess-players-bar" style="font-size:0.9em; margin-bottom:4px;"></div>
+      <div id="chess-status-bar" style="font-weight:bold; margin-bottom:8px;"></div>
+
+      <div id="review-bar" style="display:none; padding:10px; background:var(--sub-bg); border:1px solid var(--border); border-radius:6px; margin-bottom:10px;">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <button type="button" class="small-btn" onclick="stepReview(-1)">◀ Prev</button>
+            <button type="button" class="small-btn" onclick="stepReview(1)">Next ▶</button>
+            <strong id="review-move-label" style="margin-left:8px;"></strong>
+          </div>
+          <button type="button" class="small-btn" onclick="closeReview()">Exit Review</button>
+        </div>
+        <div id="review-verdict" style="margin-top:6px; font-weight:bold;"></div>
+      </div>
+
+      <div id="chess-board" style="display:grid; grid-template-columns:repeat(8, 42px); border:2px solid var(--border); width:336px; user-select:none;"></div>
+      <div style="margin-top:8px; font-size:0.85em; color:var(--muted);">Moves: <span id="chess-pgn"></span></div>
+      {% else %}
+      <p style="font-size:0.9em; color:var(--muted);">No chess games yet. Pick a variant and challenge a bot or friend!</p>
+      {% endif %}
+
+      <h3 style="font-size:0.95rem; margin-top:16px;">🏆 {{ chess_variant_view|upper }} ELO Leaderboard</h3>
+      <table>
+        <thead><tr><th>Player</th><th>ELO</th><th>W / L / D</th></tr></thead>
+        <tbody>
+          {% for r in chess_lb %}
+          <tr><td><strong>{{ r.username }}</strong></td><td>{{ r.elo }}</td><td>{{ r.wins }} / {{ r.losses }} / {{ r.draws }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+        <h2 style="margin:0;">🐍 Google-Style Snake (Score: <span id="snake-score">0</span>)</h2>
+        <select id="snake-mode" style="width:190px; margin:0;">
+          <option value="classic">🍎 Classic Mode</option>
+          <option value="portal">🌀 Portal / Wrap Walls</option>
+          <option value="fast">⚡ Speed / Fast Mode</option>
+          <option value="multi">🍒 Twin Apples (3 Food)</option>
+          <option value="walls">🧱 Poison Wall Obstacles</option>
+          <option value="zen">🧘 Peaceful / Zen Mode</option>
+        </select>
+      </div>
+      <canvas id="snake-canvas" width="300" height="300" style="border:2px solid var(--border); background:#111; display:block; margin:8px 0; touch-action:none;"></canvas>
+      <div class="row">
+        <button type="button" class="btn" onclick="startSnake()">Start / Restart</button>
+        <button type="button" id="snake-pause-btn" class="small-btn" onclick="togglePauseSnake()">Pause</button>
+        <small style="color:var(--muted);">Use Arrow Keys, WASD, or Swipe on Board</small>
+      </div>
+      <h3 style="font-size:0.95rem; margin-top:14px;">Snake High-Score Leaderboard</h3>
+      <table>
+        <thead><tr><th>Player</th><th>High Score</th></tr></thead>
+        <tbody>
+          {% for s in snake_lb %}<tr><td>{{ s.username }}</td><td>{{ s.high_score }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>❌⭕ Tic-Tac-Toe (Classic & Chinese 3-Piece Move)</h2>
+      <form onsubmit="createTtt(event)" class="row" style="margin-bottom:12px;">
+        <select id="ttt-mode" style="width:185px; margin:0;">
+          <option value="classic">Classic Tic-Tac-Toe</option>
+          <option value="chinese">🀄 Chinese TTT (3 Pieces)</option>
+        </select>
+        <input id="ttt-opp" type="text" placeholder="Opponent or dummy bot..." style="flex:1; margin:0;" required>
+        <button type="submit" class="btn">Challenge</button>
+      </form>
+      <p style="font-size:0.82em; color:var(--muted); margin-top:0;">In <strong>Chinese TTT</strong>, each player places 3 pieces; afterward, click one of your pieces to select it, then click an open square to move it!</p>
+      {% for g in ttt_games %}
+      <div id="ttt-game-{{ g.id }}" style="border:1px solid var(--border); padding:10px; border-radius:6px; margin-bottom:10px;">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <span class="badge badge-admin">{{ 'Chinese 3-Piece' if g.mode == 'chinese' else 'Classic' }}</span>
+            <strong>{{ g.player_x }} (X) vs {{ g.player_o }} (O)</strong> —
+            <span id="ttt-status-{{ g.id }}">
+              {% if g.winner %}<span class="badge badge-founder">Result: {{ g.winner }}</span>{% else %}Turn: {{ g.turn }}{% endif %}
+            </span>
+          </div>
+          <div class="row">
+            {% if not g.winner %}<button type="button" id="ttt-forfeit-{{ g.id }}" class="small-btn warn-btn" onclick="forfeitTtt({{ g.id }})">Forfeit</button>{% endif %}
+            <button type="button" class="small-btn danger-btn" onclick="deleteTtt({{ g.id }})">Delete</button>
+          </div>
+        </div>
+        <div class="ttt-grid">
+          {% for i in range(9) %}
+            <button type="button" id="ttt-cell-{{ g.id }}-{{ i }}" class="ttt-cell" onclick="clickTttCell({{ g.id }}, {{ i }}, '{{ g.mode or 'classic' }}', '{{ g.player_x }}', '{{ g.player_o }}')">{{ '' if g.board[i] == '.' else g.board[i] }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="card">
+      <h2>⚡ Reaction Time Test</h2>
+      <div id="react-box" onclick="handleReactClick()" style="height:110px; border-radius:8px; background:#0969da; color:#fff; display:flex; align-items:center; justify-content:center; font-size:1.2rem; font-weight:bold; cursor:pointer; user-select:none;">
+        Click to Start
+      </div>
+      <h3 style="font-size:0.95rem; margin-top:14px;">Top Reaction Leaderboard</h3>
+      <table>
+        <thead><tr><th>Player</th><th>Best Time</th></tr></thead>
+        <tbody>
+          {% for r in reaction_lb %}<tr><td>{{ r.username }}</td><td>{{ r.best_ms }} ms</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>🟩 Daily Wordle (Streak: <span id="wordle-streak">{{ wordle.streak }}</span> 🔥)</h2>
+      <div id="wordle-board"></div>
+      <div class="row" style="margin-top:10px;">
+        <input id="wordle-guess" type="text" maxlength="5" placeholder="5-letter word" style="width:150px; margin:0; text-transform:uppercase;">
+        <button type="button" class="btn" onclick="submitWordle()">Guess</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 6: DEV TOOLS -->
+  <div id="view-dev" class="view">
+    <div class="card">
+      <h2>🔑 Password & UUID Generator</h2>
+      <div class="row">
+        <button type="button" class="btn" onclick="genPass()">Generate Strong Password</button>
+        <button type="button" class="small-btn" onclick="genUuid()">Generate UUIDv4</button>
+        <button type="button" class="small-btn" onclick="copyText(document.getElementById('gen-out').value, this)">Copy</button>
+      </div>
+      <input id="gen-out" type="text" readonly style="margin-top:10px; font-family:monospace;">
+    </div>
+
+    <div class="card">
+      <h2>🎨 Color Picker & Contrast</h2>
+      <div class="row">
+        <div class="field"><label>Pick Color</label><input id="cp-in" type="color" value="#0969da" oninput="updateColorInfo()"></div>
+        <div class="field"><label>HEX / RGB</label><input id="cp-out" type="text" readonly value="#0969da | rgb(9, 105, 218)"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>📝 Markdown Previewer & Lorem Ipsum</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <button type="button" class="small-btn" onclick="insertLorem()">Insert Lorem Ipsum</button>
+        <button type="button" class="small-btn" onclick="insertFakeJson()">Insert Fake JSON</button>
+      </div>
+      <textarea id="md-in" rows="4" placeholder="# Type Markdown here..." oninput="renderMd()"></textarea>
+      <div id="md-out" style="margin-top:10px; padding:10px; border:1px solid var(--border); border-radius:6px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>🔍 Line Diff Checker</h2>
+      <div class="row">
+        <textarea id="diff-a" rows="4" placeholder="Original text..."></textarea>
+        <textarea id="diff-b" rows="4" placeholder="Changed text..."></textarea>
+      </div>
+      <button type="button" class="btn" style="margin-top:8px;" onclick="runDiff()">Compare Lines</button>
+      <pre id="diff-out" style="margin-top:10px; font-size:0.85em;"></pre>
+    </div>
+  </div>
+
+  <!-- TAB 7: PROFILE, THEMES & IMPORT/EXPORT -->
+  <div id="view-profile" class="view">
+    <div class="card">
+      <h2>🎨 Appearance & Theme</h2>
+      <div class="row">
+        <div class="field"><label>Accent Color</label><input id="set-accent" type="color" value="{{ user.accent_color }}"></div>
+        <div class="field"><label>Avatar Color</label><input id="set-avatar" type="color" value="{{ user.avatar_color }}"></div>
+      </div>
+      <label style="display:block; margin-bottom:10px;"><input id="set-dark" type="checkbox" {{ 'checked' if user.dark_mode else '' }} style="width:auto;"> Enable Dark Mode</label>
+      <button type="button" class="btn" onclick="saveAppearance()">Save Theme</button>
+      <a href="/export-data?t={{ token }}" class="small-btn" style="text-decoration:none; margin-left:8px;">⬇️ Export My Data (.json)</a>
+    </div>
+
+    <div class="card">
+      <h2>📥 Import Account Data (.json)</h2>
+      <form action="/import-data?t={{ token }}" method="POST" enctype="multipart/form-data" class="row">
+        <input type="file" name="json_file" accept=".json" required style="flex:1; margin:0;">
+        <button type="submit" class="btn">Import Backup</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Account Info & Custom 404 Fallback</h2>
+      <form action="/update-info" method="POST">
+        <input type="hidden" name="t" value="{{ token }}">
+        <div class="field"><label>Username</label><input name="Username" type="text" value="{{ user.username }}" required></div>
+        <div class="field"><label>Email {{ '(Optional)' if (user.is_admin or user.is_dummy) else '' }}</label><input name="Email" type="email" value="{{ user.email }}" {{ '' if (user.is_admin or user.is_dummy) else 'required' }}></div>
+        <div class="field"><label>Custom Expired/404 Redirect URL (Optional)</label><input name="Custom404" type="text" value="{{ user.custom_404_url }}" placeholder="https://yoursite.com"></div>
+        <button type="submit" class="btn">Save Profile</button>
+      </form>
+    </div>
+
+    {% if not user.is_dummy %}
+    <div class="card">
+      <h2>Change Password</h2>
+      <form action="/update-password" method="POST">
+        <input type="hidden" name="t" value="{{ token }}">
+        <div class="field"><label>Current Password</label><input name="CurrentPassword" type="password" required></div>
+        <div class="field"><label>New Password</label><input name="NewPassword" type="password" minlength="8" required></div>
+        <button type="submit" class="btn">Update Password</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h2>Session</h2>
+      <form action="/logout" method="POST"><input type="hidden" name="t" value="{{ token }}"><button type="submit" class="btn">Log Out</button></form>
+    </div>
+  </div>
+
+  <!-- TAB 8: ADMIN & FOUNDER SUPERPOWERS -->
+  {% if user.is_admin %}
+  <div id="view-admin" class="view">
+    <div class="card">
+      <h2>📈 Site-Wide Analytics</h2>
+      <div class="row" style="justify-content:space-around; text-align:center;">
+        <div><strong>{{ analytics.total_users }}</strong><br><small>Users</small></div>
+        <div><strong>{{ analytics.total_links }}</strong><br><small>Links</small></div>
+        <div><strong>{{ analytics.total_clicks }}</strong><br><small>Total Clicks</small></div>
+        <div><strong>{{ analytics.total_chats }}</strong><br><small>Chat Messages</small></div>
+      </div>
+      {% if user.is_founder %}
+      <div class="row" style="margin-top:14px; border-top:1px solid var(--border); padding-top:12px;">
+        <button type="button" class="small-btn warn-btn" onclick="adminPost('/api/admin/maintenance')">
+          {{ 'Disable Maintenance Mode' if maintenance else 'Enable Maintenance Mode' }}
+        </button>
+        <a href="/admin/backup-db?t={{ token }}" class="small-btn" style="text-decoration:none;">💾 Download users.db Backup</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <h2 style="margin:0;">👥 User Management</h2>
+        <div class="row">
+          <input id="user-filter" type="text" placeholder="Search users..." oninput="filterUsers()" style="width:130px; margin:0;">
+          <button type="button" class="small-btn" onclick="adminPost('/api/admin/create-dummies')">+3 Dummies</button>
+          <button type="button" class="small-btn" onclick="adminPost('/api/admin/simulate-dummies')">🤖 Simulate Activity</button>
+          <button type="button" class="small-btn danger-btn" onclick="adminPost('/api/admin/clear-dummies')">Clear Dummies</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>User</th><th>Title</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for u in all_users %}
+          <tr class="user-row" data-name="{{ u.username|lower }}">
+            <td>
+              {% if u.is_dummy %}<a href="/admin/login-dummy/{{ u.id }}?t={{ token }}" target="_blank">{{ u.username }}</a> <span class="badge badge-dummy">Dummy</span>
+              {% else %}{{ u.username }} {% if u.is_founder %}<span class="badge badge-founder">Founder</span>{% elif u.is_admin %}<span class="badge badge-admin">Admin</span>{% endif %}{% endif %}
+              {% if u.custom_title %}<span class="badge badge-title">{{ u.custom_title }}</span>{% endif %}
+            </td>
+            <td>
+              <input type="text" id="title-in-{{ u.id }}" value="{{ u.custom_title }}" placeholder="Title..." style="width:90px; margin:0;">
+              <button type="button" class="small-btn" onclick="setTitle({{ u.id }})">Set</button>
+            </td>
+            <td><span class="badge {{ 'badge-suspended' if u.is_suspended else 'badge-active' }}">{{ 'Suspended' if u.is_suspended else 'Active' }}</span></td>
+            <td>
+              {% if not u.is_founder and u.id != user.id %}
+                {% if user.is_founder and not u.is_dummy %}<button type="button" class="small-btn" onclick="adminPost('/api/admin/toggle-admin/{{ u.id }}')">Role</button>{% endif %}
+                <button type="button" class="small-btn warn-btn" onclick="adminPost('/api/admin/toggle-suspend/{{ u.id }}')">Suspend</button>
+                <button type="button" class="small-btn danger-btn" onclick="adminPost('/api/admin/delete/{{ u.id }}')">Del</button>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="small-btn" style="margin-top:10px;" onclick="location.href='/dashboard?t={{ token }}&tab=admin'">↻ Refresh List</button>
+    </div>
+
+    <div class="card">
+      <h2>🌐 Global Link Moderator & Reports</h2>
+      <table>
+        <thead><tr><th>Owner</th><th>Short</th><th>Target</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for l in all_links[:20] %}
+          <tr><td>{{ l.username }}</td><td>/s/{{ l.code }}</td><td>{{ l.target_url[:35] }}</td><td><button type="button" class="small-btn danger-btn" onclick="delLink({{ l.id }})">Delete</button></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if reports %}
+      <h3 style="font-size:0.95rem; margin-top:14px;">User Reports</h3>
+      {% for r in reports %}
+      <div style="padding:6px 0; border-bottom:1px solid var(--border); font-size:0.88em;">
+        <strong>{{ r.reporter_name }}</strong> reported <strong>{{ r.target_username }}</strong>: {{ r.reason }}
+        <button type="button" class="small-btn" onclick="adminPost('/api/admin/dismiss-report/{{ r.id }}')">Dismiss</button>
+      </div>
+      {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <script>
+    const T = {{ token | tojson }};
+    const WORDLE_TARGET = {{ wordle_target | tojson }};
+    const drawer = document.getElementById('drawer');
+    const backdrop = document.getElementById('backdrop');
+    const liveAlert = document.getElementById('live-alert');
+
+    document.getElementById('open-menu').onclick = () => { drawer.classList.add('open'); backdrop.classList.add('open'); };
+    document.getElementById('close-menu').onclick = backdrop.onclick = () => { drawer.classList.remove('open'); backdrop.classList.remove('open'); };
+
+    const tabNames = ['links', 'qr', 'notes', 'social', 'games', 'dev', 'profile', 'admin'];
+    function switchView(name) {
+      tabNames.forEach(k => {
+        const v = document.getElementById('view-' + k);
+        const n = document.getElementById('nav-' + k);
+        if (v) v.classList.toggle('active', k === name);
+        if (n) n.classList.toggle('active', k === name);
+      });
+      const activeNav = document.getElementById('nav-' + name);
+      if (activeNav) document.getElementById('page-title').textContent = activeNav.textContent.trim();
+      drawer.classList.remove('open'); backdrop.classList.remove('open');
+    }
+    tabNames.forEach(k => { const n = document.getElementById('nav-' + k); if (n) n.onclick = () => switchView(k); });
+
+    function notify(msg, err = false) {
+      liveAlert.textContent = (err ? '✗ ' : '✓ ') + msg;
+      liveAlert.className = err ? 'alert-err' : 'alert-ok';
+      liveAlert.style.display = 'block';
+    }
+
+    async function postApi(url, params = {}) {
+      const body = new URLSearchParams(params);
+      const res = await fetch(`${url}?t=${encodeURIComponent(T)}`, { method: 'POST', body });
+      return res.json();
+    }
+
+    function copyText(txt, btn) {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+      if (btn) { const o = btn.textContent; btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = o, 1200); }
+      notify('Copied to clipboard');
+    }
+
+    async function createLink(e) {
+      e.preventDefault();
+      const d = await postApi('/api/links/create', {
+        target_url: document.getElementById('l-url').value, custom_code: document.getElementById('l-code').value,
+        tag: document.getElementById('l-tag').value, pin: document.getElementById('l-pin').value,
+        expires_at: document.getElementById('l-exp').value, max_clicks: document.getElementById('l-max').value,
+        show_preview: document.getElementById('l-prev').checked ? '1' : '0'
+      });
+      if (!d.ok) return notify(d.error, true)
+      location.href = `/dashboard?t=${T}&tab=links`;
+    }
+
+    async function createBulk(e) {
+      e.preventDefault();
+      const d = await postApi('/api/links/bulk', {
+        urls_text: document.getElementById('b-urls').value, tag: document.getElementById('b-tag').value,
+        make_bundle: document.getElementById('b-make').checked ? '1' : '0', bundle_title: document.getElementById('b-title').value
+      });
+      if (d.ok) location.href = `/dashboard?t=${T}&tab=links`;
+    }
+
+    async function delLink(id) { if ((await postApi(`/api/links/delete/${id}`)).ok) document.getElementById(`link-row-${id}`)?.remove(); }
+    async function delBundle(id) { if ((await postApi(`/api/bundles/delete/${id}`)).ok) document.getElementById(`bundle-row-${id}`)?.remove(); }
+    function filterLinks() {
+      const q = document.getElementById('tag-filter').value.toLowerCase();
+      document.querySelectorAll('.link-item').forEach(r => r.style.display = r.dataset.tag.includes(q) ? '' : 'none');
+    }
+    function toggleAllQrChecks(cb) { document.querySelectorAll('.qr-check').forEach(c => c.checked = cb.checked); }
+    function downloadSelectedQrZip() {
+      const codes = Array.from(document.querySelectorAll('.qr-check:checked')).map(c => c.value);
+      if (!codes.length) return notify('Select at least 1 link checkbox first', true);
+      location.href = `/api/qr/batch-zip?t=${encodeURIComponent(T)}&codes=${encodeURIComponent(codes.join(','))}`;
+    }
+
+    function updateQrPresetFields() {
+      const type = document.getElementById('qr-type').value;
+      const box = document.getElementById('qr-preset-inputs');
+      const templates = {
+        url: `<div class="field"><label>URL or Text</label><input id="qr-data" type="text" placeholder="https://example.com" oninput="renderQr()"></div>`,
+        wifi: `<div class="row"><div class="field"><label>Network Name (SSID)</label><input id="w-ssid" oninput="renderQr()"></div><div class="field"><label>Password</label><input id="w-pass" oninput="renderQr()"></div></div>`,
+        vcard: `<div class="row"><div class="field"><label>Full Name</label><input id="v-name" oninput="renderQr()"></div><div class="field"><label>Phone</label><input id="v-phone" oninput="renderQr()"></div><div class="field"><label>Email</label><input id="v-email" oninput="renderQr()"></div></div>`,
+        sms: `<div class="row"><div class="field"><label>Phone Number</label><input id="s-num" oninput="renderQr()"></div><div class="field"><label>Message</label><input id="s-body" oninput="renderQr()"></div></div>`,
+        email: `<div class="row"><div class="field"><label>To Email</label><input id="e-to" oninput="renderQr()"></div><div class="field"><label>Subject</label><input id="e-sub" oninput="renderQr()"></div></div>`,
+        event: `<div class="row"><div class="field"><label>Event Title</label><input id="ev-title" oninput="renderQr()"></div><div class="field"><label>Date (YYYYMMDD)</label><input id="ev-date" placeholder="20261225" oninput="renderQr()"></div></div>`
+      };
+      box.innerHTML = templates[type];
+      loadSelectedChess();
+    renderQr();
+    }
+
+    function getQrPayload() {
+      const type = document.getElementById('qr-type').value;
+      if (type === 'wifi') return `WIFI:T:WPA;S:${document.getElementById('w-ssid')?.value||''};P:${document.getElementById('w-pass')?.value||''};;`;
+      if (type === 'vcard') return `BEGIN:VCARD\nVERSION:3.0\nFN:${document.getElementById('v-name')?.value||''}\nTEL:${document.getElementById('v-phone')?.value||''}\nEMAIL:${document.getElementById('v-email')?.value||''}\nEND:VCARD`;
+      if (type === 'sms') return `SMSTO:${document.getElementById('s-num')?.value||''}:${document.getElementById('s-body')?.value||''}`;
+      if (type === 'email') return `mailto:${document.getElementById('e-to')?.value||''}?subject=${encodeURIComponent(document.getElementById('e-sub')?.value||'')}`;
+      if (type === 'event') return `BEGIN:VEVENT\nSUMMARY:${document.getElementById('ev-title')?.value||''}\nDTSTART:${document.getElementById('ev-date')?.value||'20261201'}\nEND:VEVENT`;
+      return document.getElementById('qr-data')?.value || window.location.origin;
+    }
+
+    // --- Chess Board, Matchmaking & Analysis ---
+        // --- Chess Variants, Legal Dots, Check Highlight & Step Review ---
+    const CURRENT_USER = {{ user.username | tojson }};
+    const WHITE_PIECES = { P:'♙', R:'♖', N:'♘', B:'♗', Q:'♕', K:'♔' };
+    const BLACK_PIECES = { p:'♟', r:'♜', n:'♞', b:'♝', q:'♛', k:'♚' };
+    let selectedSquare = null, legalTargets = [], lastMoveUci = '', reviewSteps = [], reviewIdx = 0, inReviewMode = false;
+
+    async function startChess(mode, opponent = '') {
+      const bot_level = document.getElementById('chess-bot-elo')?.value || '1000';
+      const variant = document.getElementById('chess-variant')?.value || 'standard';
+      const d = await postApi('/api/chess/create', { mode, opponent, bot_level, variant });
+      if (!d.ok) return notify(d.error || 'Could not start game', true);
+      location.href = `/dashboard?t=${T}&tab=games&cv=${variant}`;
+    }
+    function challengeChessFriend(e) { e.preventDefault(); startChess('friend', document.getElementById('chess-opp').value); }
+    async function joinChessRandom() {
+      const variant = document.getElementById('chess-variant')?.value || 'standard';
+      const d = await postApi('/api/chess/random', { variant });
+      if (d.matched) { notify(`Matched with ${d.opponent}!`); location.href = `/dashboard?t=${T}&tab=games&cv=${variant}`; }
+      else notify(`Added to ${variant.toUpperCase()} Random Matchmaking Queue!`);
+    }
+
+    function loadSelectedChess() {
+      const sel = document.getElementById('chess-select');
+      if (!sel || !sel.options.length) return;
+      inReviewMode = false;
+      document.getElementById('review-bar').style.display = 'none';
+      const opt = sel.options.item(sel.selectedIndex);
+      document.getElementById('chess-players-bar').innerHTML = `⬜ <strong>White:</strong> ${opt.dataset.white} &nbsp;|&nbsp; ⬛ <strong>Black:</strong> ${opt.dataset.black}`;
+      const chk = opt.dataset.check ? ' — <span style="color:#cf222e;">⚠️ CHECK!</span>' : '';
+      document.getElementById('chess-status-bar').innerHTML = `Status: ${opt.dataset.status}${chk}`;
+      document.getElementById('chess-pgn').textContent = opt.dataset.pgn || '(none)';
+      selectedSquare = null; legalTargets = [];
+      drawChessFen(opt.dataset.fen, opt.dataset.check, opt.dataset.black === CURRENT_USER);
+    }
+
+    function drawChessFen(fen, checkSq = '', flipBoard = false) {
+      const boardEl = document.getElementById('chess-board');
+      if (!boardEl) return;
+      boardEl.innerHTML = '';
+      const grid = Array.from({ length: 8 }, () => Array(8).fill(''));
+      const rows = fen.split(' ').at(0).split('/');
+      for (let r = 0; r < 8; r++) {
+        let c = 0;
+        for (const ch of rows.at(r)) {
+          if (!isNaN(ch)) c += parseInt(ch, 10);
+          else { grid.at(r)[c] = ch; c++; }
+        }
+      }
+      const files = ['a','b','c','d','e','f','g','h'];
+      const rowOrder = flipBoard ? Array.from({length:8}, (_,i)=>7-i) : Array.from({length:8}, (_,i)=>i);
+      const colOrder = flipBoard ? Array.from({length:8}, (_,i)=>7-i) : Array.from({length:8}, (_,i)=>i);
+      const lastFrom = lastMoveUci ? lastMoveUci.slice(0, 2) : '';
+      const lastTo = lastMoveUci ? lastMoveUci.slice(2, 4) : '';
+
+      for (const r of rowOrder) {
+        for (const c of colOrder) {
+          const sqName = files.at(c) + (8 - r);
+          const p = grid.at(r).at(c);
+          const cell = document.createElement('div');
+          const isLight = (r + c) % 2 === 0;
+          let bg = isLight ? '#f0d9b5' : '#b58863';
+          if (sqName === lastFrom || sqName === lastTo) bg = isLight ? '#f6f669' : '#baca2b';
+          if (sqName === checkSq) bg = '#ff6b6b';
+
+          cell.style.cssText = `width:42px; height:42px; display:flex; align-items:center; justify-content:center; position:relative; cursor:pointer; background:${bg}; transition:background 0.2s;`;
+          if (selectedSquare === sqName) cell.style.outline = '3px solid #0969da';
+
+          if (p) {
+            const span = document.createElement('span');
+            const isW = Boolean(WHITE_PIECES[p]);
+            span.textContent = isW ? WHITE_PIECES[p] : BLACK_PIECES[p];
+            span.style.cssText = isW
+              ? 'font-size:1.75rem; color:#ffffff; text-shadow:0 0 2px #000, 0 1px 2px #000; transition:transform 0.18s ease;'
+              : 'font-size:1.75rem; color:#111111; text-shadow:0 0 1px #fff; transition:transform 0.18s ease;';
+            if (sqName === lastTo) { span.style.transform = 'scale(1.22)'; setTimeout(() => { span.style.transform = 'scale(1)'; }, 220); }
+            cell.appendChild(span);
+          }
+
+          const targetInfo = legalTargets.find(t => t.to === sqName);
+          if (targetInfo) {
+            const dot = document.createElement('div');
+            dot.style.cssText = targetInfo.capture
+              ? 'position:absolute; inset:3px; border:3px solid rgba(207,34,46,0.85); border-radius:50%; pointer-events:none;'
+              : 'width:13px; height:13px; background:rgba(26,127,55,0.75); border-radius:50%; pointer-events:none;';
+            cell.appendChild(dot);
+          }
+          cell.onclick = () => onChessSquareClick(sqName, p);
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+    async function onChessSquareClick(sqName, pieceChar) {
+      if (inReviewMode) return;
+      const sel = document.getElementById('chess-select');
+      if (!sel) return;
+      const opt = sel.options.item(sel.selectedIndex);
+      const flip = opt.dataset.black === CURRENT_USER;
+
+      if (selectedSquare && legalTargets.some(t => t.to === sqName)) {
+        const uci = selectedSquare + sqName;
+        selectedSquare = null; legalTargets = [];
+        const d = await postApi(`/api/chess/move/${sel.value}`, { move: uci });
+        if (!d.ok) { drawChessFen(opt.dataset.fen, opt.dataset.check, flip); return notify(d.error || 'Illegal move', true); }
+
+        lastMoveUci = d.last_uci; opt.dataset.fen = d.fen; opt.dataset.pgn = d.moves_pgn; opt.dataset.status = d.status; opt.dataset.check = d.check_sq;
+        loadSelectedChess();
+
+        if (d.needs_bot) {
+          document.getElementById('chess-status-bar').innerHTML = 'Status: 🤖 <em>Computer is thinking...</em>';
+          setTimeout(async () => {
+            const botRes = await postApi(`/api/chess/bot-move/${sel.value}`);
+            if (botRes.ok) {
+              lastMoveUci = botRes.last_uci; opt.dataset.fen = botRes.fen; opt.dataset.pgn = botRes.moves_pgn; opt.dataset.status = botRes.status; opt.dataset.check = botRes.check_sq;
+              loadSelectedChess();
+            }
+          }, 550);
+        }
+        return;
+      }
+
+      if (selectedSquare === sqName || !pieceChar) { selectedSquare = null; legalTargets = []; drawChessFen(opt.dataset.fen, opt.dataset.check, flip); return; }
+      selectedSquare = sqName;
+      const leg = await postApi('/api/chess/legal', { fen: opt.dataset.fen, sq: sqName, variant: opt.dataset.variant });
+      legalTargets = leg.ok ? leg.targets : [];
+      drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
+    }
+
+    async function openStepReview() {
+      const sel = document.getElementById('chess-select');
+      if (!sel) return;
+      notify('Analyzing every move...');
+      const d = await postApi(`/api/chess/review/${sel.value}`);
+      if (!d.ok || !d.steps.length) return;
+      reviewSteps = d.steps; reviewIdx = 0; inReviewMode = true; selectedSquare = null; legalTargets = [];
+      document.getElementById('review-bar').style.display = 'block';
+      renderReviewStep();
+    }
+    function stepReview(delta) { reviewIdx = Math.max(0, Math.min(reviewSteps.length - 1, reviewIdx + delta)); renderReviewStep(); }
+    function renderReviewStep() {
+      const sel = document.getElementById('chess-select');
+      const flip = sel.options.item(sel.selectedIndex).dataset.black === CURRENT_USER;
+      const st = reviewSteps.at(reviewIdx);
+      lastMoveUci = st.uci;
+      document.getElementById('review-move-label').textContent = `Move ${reviewIdx}/${reviewSteps.length - 1}: ${st.san}`;
+      document.getElementById('review-verdict').textContent = `${st.tag}  |  Eval: ${st.eval}`;
+      drawChessFen(st.fen, '', flip);
+    }
+    function closeReview() { inReviewMode = false; lastMoveUci = ''; loadSelectedChess(); }
+    async function deleteSelectedChess() {
+      const sel = document.getElementById('chess-select');
+      if (sel && (await postApi(`/api/chess/delete/${sel.value}`)).ok) location.href = `/dashboard?t=${T}&tab=games`;
+    }
+
+    function renderQr() {
+      const fg = document.getElementById('qr-fg').value;
+      const bg = document.getElementById('qr-bg').value;
+      const logo = document.getElementById('qr-logo').value;
+      const payload = getQrPayload();
+      const box = document.getElementById('qr-box');
+      const img = new Image();
+      img.src = `/api/qr?data=${encodeURIComponent(payload)}&fg=${encodeURIComponent(fg)}&bg=${encodeURIComponent(bg)}&logo=${encodeURIComponent(logo)}`;
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = 220; c.height = 220;
+        c.getContext('2d').drawImage(img, 0, 0, 220, 220);
+        box.innerHTML = ''; box.appendChild(c);
+      };
+    }
+
+    function sendToQr(url) { document.getElementById('qr-type').value = 'url'; updateQrPresetFields(); document.getElementById('qr-data').value = url; renderQr(); switchView('qr'); }
+    function loadSavedQrBtn(btn) {
+      document.getElementById('qr-type').value = 'url'; updateQrPresetFields();
+      document.getElementById('qr-data').value = btn.dataset.payload;
+      document.getElementById('qr-fg').value = btn.dataset.fg;
+      document.getElementById('qr-bg').value = btn.dataset.bg;
+      document.getElementById('qr-logo').value = btn.dataset.logo;
+      renderQr(); notify('Loaded saved QR preset');
+    }
+    function downloadQr() {
+      const c = document.querySelector('#qr-box canvas');
+      if (!c) return notify('QR still loading...', true);
+      const mime = document.getElementById('qr-fmt').value;
+      const extMap = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+      const a = document.createElement('a');
+      a.download = `qrcode.${extMap[mime] || 'png'}`;
+      a.href = c.toDataURL(mime, 0.95);
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+    function copyQr() {
+      const c = document.querySelector('#qr-box canvas'); if (!c) return;
+      c.toBlob(b => navigator.clipboard.write([new ClipboardItem({'image/png': b})]).then(() => notify('QR copied!')).catch(() => notify('Use Download instead', true)));
+    }
+    async function saveQrPreset() {
+      await postApi('/api/qr/save', { label: document.getElementById('qr-save-label').value, payload: getQrPayload(), fg: document.getElementById('qr-fg').value, bg: document.getElementById('qr-bg').value, logo: document.getElementById('qr-logo').value });
+      location.href = `/dashboard?t=${T}&tab=qr`;
+    }
+    async function delSavedQr(id) { if ((await postApi(`/api/qr/delete/${id}`)).ok) document.getElementById(`qr-row-${id}`)?.remove(); }
+    async function saveClipboard() {
+      const d = await postApi('/api/clipboard', { content: document.getElementById('clip-text').value });
+      if (d.ok) { document.getElementById('clip-ts').textContent = d.updated_at; notify('Clipboard saved'); }
+    }
+    async function createSecret() {
+      const d = await postApi('/api/secret/create', { content: document.getElementById('sec-content').value, max_views: document.getElementById('sec-views').value });
+      if (!d.ok) return notify(d.error, true);
+      document.getElementById('sec-result').innerHTML = `Shareable Secret Link: <a href="${d.url}" target="_blank">${d.url}</a> <button class="small-btn" onclick="copyText('${d.url}', this)">Copy</button>`;
+    }
+    async function sendChat(e) { e.preventDefault(); await postApi('/api/chat/post', { message: document.getElementById('chat-input').value }); location.href = `/dashboard?t=${T}&tab=social`; }
+    async function delChat(id) { if ((await postApi(`/api/chat/delete/${id}`)).ok) document.getElementById(`chat-${id}`)?.remove(); }
+    async function clearDummyChat() { if ((await postApi('/api/chat/clear-dummies')).ok) location.href = `/dashboard?t=${T}&tab=social`; }
+    async function clearOldChat() { if ((await postApi('/api/chat/clear-old', { keep: document.getElementById('chat-keep').value })).ok) location.href = `/dashboard?t=${T}&tab=social`; }
+    async function sendDm(e) {
+      e.preventDefault();
+      const d = await postApi('/api/dm/send', { recipient: document.getElementById('dm-to').value, message: document.getElementById('dm-msg').value });
+      if (!d.ok) return notify(d.error, true);
+      location.href = `/dashboard?t=${T}&tab=social`;
+    }
+    async function delDm(id) { if ((await postApi(`/api/dm/delete/${id}`)).ok) document.getElementById(`dm-${id}`)?.remove(); }
+    async function createPoll(e) {
+      e.preventDefault();
+      const allowOther = document.getElementById('poll-other')?.checked ? '1' : '0';
+      const d = await postApi('/api/polls/create', {
+        question: document.getElementById('poll-q').value,
+        options: document.getElementById('poll-opts').value,
+        allow_other: allowOther
+      });
+      if (!d.ok) return notify(d.error || 'Could not create poll', true);
+      location.href = `/dashboard?t=${T}&tab=social`;
+    }
+    async function votePoll(id, idx) {
+      await postApi(`/api/polls/vote/${id}`, { option_idx: idx, custom_text: '' });
+      location.href = `/dashboard?t=${T}&tab=social`;
+    }
+    async function voteOtherPoll(id, idx) {
+      const txt = document.getElementById(`other-in-${id}`).value.trim();
+      if (!txt) return notify('Type your custom answer first!', true);
+      await postApi(`/api/polls/vote/${id}`, { option_idx: idx, custom_text: txt });
+      location.href = `/dashboard?t=${T}&tab=social`;
+    }
+    async function delPoll(id) { if ((await postApi(`/api/polls/delete/${id}`)).ok) document.getElementById(`poll-card-${id}`)?.remove(); }
+    async function sendReport(e) {
+      e.preventDefault();
+      if ((await postApi('/api/report', { target: document.getElementById('rep-user').value, reason: document.getElementById('rep-reason').value })).ok) notify('Report sent to Admins');
+    }
+
+    // --- Google-Style Snake Gamemodes ---
+    let snake = [], foods = [], walls = [], dx = 15, dy = 0, snakeScore = 0, snakeLoop = null, snakePaused = false, snakeMode = 'classic';
+    function startSnake() {
+      clearInterval(snakeLoop);
+      snakeMode = document.getElementById('snake-mode').value;
+      snake = [{ x: 150, y: 150 }, { x: 135, y: 150 }, { x: 120, y: 150 }];
+      foods = []; walls = []; dx = 15; dy = 0; snakeScore = 0; snakePaused = false;
+      document.getElementById('snake-score').textContent = '0';
+      document.getElementById('snake-pause-btn').textContent = 'Pause';
+      const appleCount = snakeMode === 'multi' ? 3 : 1;
+      for (let i = 0; i < appleCount; i++) spawnFood();
+      const tickMs = snakeMode === 'fast' ? 65 : 110;
+      snakeLoop = setInterval(tickSnake, tickMs);
+    }
+    function togglePauseSnake() {
+      if (!snakeLoop) return;
+      snakePaused = !snakePaused;
+      document.getElementById('snake-pause-btn').textContent = snakePaused ? 'Resume' : 'Pause';
+    }
+    function spawnFood() {
+      foods.push({ x: Math.floor(Math.random() * 20) * 15, y: Math.floor(Math.random() * 20) * 15 });
+    }
+    function tickSnake() {
+      if (snakePaused) return;
+      let nx = snake.at(0).x + dx, ny = snake.at(0).y + dy;
+
+      if (snakeMode === 'portal' || snakeMode === 'zen') {
+        if (nx < 0) nx = 285; else if (nx >= 300) nx = 0;
+        if (ny < 0) ny = 285; else if (ny >= 300) ny = 0;
+      }
+
+      const head = { x: nx, y: ny };
+      const hitWall = nx < 0 || nx >= 300 || ny < 0 || ny >= 300 || walls.some(w => w.x === nx && w.y === ny);
+      const hitSelf = snake.some(s => s.x === nx && s.y === ny);
+
+      if (snakeMode !== 'zen' && (hitWall || hitSelf)) {
+        clearInterval(snakeLoop); snakeLoop = null;
+        postApi('/api/games/snake', { score: snakeScore });
+        return notify(`Game Over (${snakeMode.toUpperCase()})! Score: ${snakeScore}`, true);
+      }
+
+      snake.unshift(head);
+      const eatenIdx = foods.findIndex(f => f.x === head.x && f.y === head.y);
+      if (eatenIdx !== -1) {
+        snakeScore += 10;
+        document.getElementById('snake-score').textContent = snakeScore;
+        foods.splice(eatenIdx, 1);
+        spawnFood();
+        if (snakeMode === 'walls') {
+          walls.push({ x: Math.floor(Math.random() * 20) * 15, y: Math.floor(Math.random() * 20) * 15 });
+        }
+      } else {
+        snake.pop();
+      }
+
+      const ctx = document.getElementById('snake-canvas').getContext('2d');
+      ctx.fillStyle = '#111'; ctx.fillRect(0, 0, 300, 300);
+      ctx.fillStyle = '#8b949e'; walls.forEach(w => ctx.fillRect(w.x, w.y, 14, 14));
+      ctx.fillStyle = '#cf222e'; foods.forEach(f => ctx.fillRect(f.x, f.y, 14, 14));
+      ctx.fillStyle = '#2da44e'; snake.forEach(s => ctx.fillRect(s.x, s.y, 14, 14));
+    }
+    document.addEventListener('keydown', e => {
+      if (!e.key) return;
+      const k = e.key.toLowerCase();
+      if ((k === 'arrowup' || k === 'w') && dy === 0) { dx = 0; dy = -15; }
+      if ((k === 'arrowdown' || k === 's') && dy === 0) { dx = 0; dy = 15; }
+      if ((k === 'arrowleft' || k === 'a') && dx === 0) { dx = -15; dy = 0; }
+      if ((k === 'arrowright' || k === 'd') && dx === 0) { dx = 15; dy = 0; }
+    });
+    // --- Mobile Swipe Controls for Snake (No Page Scroll) ---
+    let touchStartX = 0, touchStartY = 0;
+    const snakeCanvas = document.getElementById('snake-canvas');
+    if (snakeCanvas) {
+      snakeCanvas.addEventListener('touchstart', e => {
+        if (e.touches.length > 0) {
+          touchStartX = e.touches.item(0).clientX;
+          touchStartY = e.touches.item(0).clientY;
+        }
+        e.preventDefault();
+      }, { passive: false });
+
+      snakeCanvas.addEventListener('touchmove', e => {
+        e.preventDefault();
+        if (!e.touches.length) return;
+        const diffX = e.touches.item(0).clientX - touchStartX;
+        const diffY = e.touches.item(0).clientY - touchStartY;
+        if (Math.abs(diffX) < 20 && Math.abs(diffY) < 20) return;
+
+        if (Math.abs(diffX) > Math.abs(diffY)) {
+          if (diffX > 0 && dx === 0) { dx = 15; dy = 0; }
+          else if (diffX < 0 && dx === 0) { dx = -15; dy = 0; }
+        } else {
+          if (diffY > 0 && dy === 0) { dx = 0; dy = 15; }
+          else if (diffY < 0 && dy === 0) { dx = 0; dy = -15; }
+        }
+        touchStartX = e.touches.item(0).clientX;
+        touchStartY = e.touches.item(0).clientY;
+      }, { passive: false });
+    }
+
+    // --- Classic & Chinese 3-Piece Sliding Tic-Tac-Toe ---
+    const tttSelectedFrom = {};
+    async function createTtt(e) {
+      e.preventDefault();
+      const d = await postApi('/api/games/ttt/create', {
+        opponent: document.getElementById('ttt-opp').value,
+        mode: document.getElementById('ttt-mode').value
+      });
+      if (!d.ok) return notify(d.error, true);
+      location.href = `/dashboard?t=${T}&tab=games`;
+    }
+    async function clickTttCell(gid, cell, mode, playerX, playerO) {
+      const myMark = CURRENT_USER === playerX ? 'X' : (CURRENT_USER === playerO ? 'O' : '');
+      if (!myMark) return;
+      let myCount = 0;
+      for (let i = 0; i < 9; i++) {
+        if (document.getElementById(`ttt-cell-${gid}-${i}`).textContent === myMark) myCount++;
+      }
+
+      if (mode === 'chinese' && myCount >= 3) {
+        const clickedText = document.getElementById(`ttt-cell-${gid}-${cell}`).textContent;
+        if (clickedText === myMark) {
+          if (tttSelectedFrom[gid] !== undefined) document.getElementById(`ttt-cell-${gid}-${tttSelectedFrom[gid]}`).style.outline = '';
+          tttSelectedFrom[gid] = cell;
+          document.getElementById(`ttt-cell-${gid}-${cell}`).style.outline = '3px solid var(--accent)';
+          return;
+        }
+        if (tttSelectedFrom[gid] === undefined) return notify('Click one of your 3 pieces first to move it!', true);
+      }
+
+      const fromCell = tttSelectedFrom[gid] !== undefined ? tttSelectedFrom[gid] : '';
+      if (fromCell !== '') {
+        document.getElementById(`ttt-cell-${gid}-${fromCell}`).style.outline = '';
+        delete tttSelectedFrom[gid];
+      }
+
+      const d = await postApi(`/api/games/ttt/live-move/${gid}`, { cell, from_cell: fromCell });
+      if (!d.ok) return;
+      for (let i = 0; i < 9; i++) document.getElementById(`ttt-cell-${gid}-${i}`).textContent = d.board.at(i) === '.' ? '' : d.board.at(i);
+      const st = document.getElementById(`ttt-status-${gid}`);
+      if (d.winner) { st.innerHTML = `<span class="badge badge-founder">Result: ${d.winner}</span>`; document.getElementById(`ttt-forfeit-${gid}`)?.remove(); }
+      else st.textContent = `Turn: ${d.turn}`;
+    }
+    async function forfeitTtt(gid) {
+      const d = await postApi(`/api/games/ttt/forfeit/${gid}`);
+      if (d.ok) { document.getElementById(`ttt-status-${gid}`).innerHTML = `<span class="badge badge-founder">Result: ${d.winner}</span>`; document.getElementById(`ttt-forfeit-${gid}`)?.remove(); }
+    }
+    async function deleteTtt(gid) { if ((await postApi(`/api/games/ttt/delete/${gid}`)).ok) document.getElementById(`ttt-game-${gid}`)?.remove(); }
+
+    let reactState = 'idle', reactStart = 0, reactTimer = null;
+    function handleReactClick() {
+      const box = document.getElementById('react-box');
+      if (reactState === 'idle') {
+        reactState = 'waiting'; box.style.background = '#cf222e'; box.textContent = 'Wait for green...';
+        reactTimer = setTimeout(() => { reactState = 'ready'; reactStart = performance.now(); box.style.background = '#1a7f37'; box.textContent = 'CLICK NOW!'; }, 1500 + Math.random() * 2500);
+      } else if (reactState === 'waiting') { clearTimeout(reactTimer); reactState = 'idle'; box.style.background = '#0969da'; box.textContent = 'Too soon! Click to retry'; }
+      else if (reactState === 'ready') {
+        const ms = Math.round(performance.now() - reactStart); reactState = 'idle'; box.style.background = '#0969da'; box.textContent = `${ms} ms! Click to play again`;
+        postApi('/api/games/reaction', { ms });
+      }
+    }
+
+    let wordleGuesses = 0;
+    function submitWordle() {
+      const g = document.getElementById('wordle-guess').value.toUpperCase().trim();
+      if (g.length !== 5 || wordleGuesses >= 6) return;
+      const row = document.createElement('div'); row.className = 'wordle-row';
+      for (let i = 0; i < 5; i++) {
+        const b = document.createElement('div'); b.className = 'w-box'; b.textContent = g[i];
+        if (g[i] === WORDLE_TARGET[i]) b.classList.add('w-green');
+        else if (WORDLE_TARGET.includes(g[i])) b.classList.add('w-yellow');
+        else b.classList.add('w-gray');
+        row.appendChild(b);
+      }
+      document.getElementById('wordle-board').appendChild(row);
+      document.getElementById('wordle-guess').value = '';
+      wordleGuesses++;
+      if (g === WORDLE_TARGET) { postApi('/api/games/wordle/win').then(d => { if (d.ok) document.getElementById('wordle-streak').textContent = d.streak; }); notify('You solved today\'s Wordle!'); }
+    }
+
+    function genPass() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
+      let out = ''; for (let i = 0; i < 16; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      document.getElementById('gen-out').value = out;
+    }
+    function genUuid() { document.getElementById('gen-out').value = crypto.randomUUID(); }
+    function updateColorInfo() {
+      const hex = document.getElementById('cp-in').value;
+      const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+      document.getElementById('cp-out').value = `${hex} | rgb(${r}, ${g}, ${b})`;
+    }
+    function insertLorem() { document.getElementById('md-in').value = '## Lorem Ipsum\nLorem ipsum dolor sit amet, **consectetur** adipiscing elit.'; renderMd(); }
+    function insertFakeJson() { document.getElementById('md-in').value = '```json\n{"id": 101, "user": "alex_dev", "active": true}\n```'; renderMd(); }
+    function renderMd() {
+      const raw = document.getElementById('md-in').value.replace(/</g, '&lt;');
+      document.getElementById('md-out').innerHTML = raw.replace(/^## (.*$)/gim, '<h3>$1</h3>').replace(/^# (.*$)/gim, '<h2>$1</h2>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+    }
+    function runDiff() {
+      const a = document.getElementById('diff-a').value.split('\n'), b = document.getElementById('diff-b').value.split('\n');
+      const max = Math.max(a.length, b.length); let res = '';
+      for (let i = 0; i < max; i++) {
+        if (a[i] === b[i]) res += `  ${a[i]||''}\n`;
+        else { if (a[i] !== undefined) res += `- ${a[i]}\n`; if (b[i] !== undefined) res += `+ ${b[i]}\n`; }
+      }
+      document.getElementById('diff-out').textContent = res;
+    }
+
+    async function quickToggleDark() {
+      document.body.classList.toggle('dark');
+      const isDark = document.body.classList.contains('dark');
+      document.getElementById('set-dark').checked = isDark;
+      await postApi('/api/appearance', { dark_mode: isDark ? '1' : '0', accent_color: document.getElementById('set-accent').value, avatar_color: document.getElementById('set-avatar').value });
+    }
+    async function saveAppearance() {
+      await postApi('/api/appearance', { dark_mode: document.getElementById('set-dark').checked ? '1' : '0', accent_color: document.getElementById('set-accent').value, avatar_color: document.getElementById('set-avatar').value });
+      location.href = `/dashboard?t=${T}&tab=profile`;
+    }
+    async function adminPost(url) {
+      const d = await postApi(url);
+      if (!d.ok) return notify(d.error || 'Action failed', true);
+      location.href = `/dashboard?t=${T}&tab=admin`;
+    }
+    async function setTitle(uid) {
+      await postApi(`/api/admin/set-title/${uid}`, { title: document.getElementById(`title-in-${uid}`).value });
+      location.href = `/dashboard?t=${T}&tab=admin`;
+    }
+    function filterUsers() {
+      const q = document.getElementById('user-filter').value.toLowerCase();
+      document.querySelectorAll('.user-row').forEach(r => r.style.display = r.dataset.name.includes(q) ? '' : 'none');
+    }
+    loadSelectedChess();
+    renderQr();
+    switchView({{ tab | tojson }});
+  </script>
+</body>
+</html>

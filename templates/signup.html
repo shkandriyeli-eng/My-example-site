@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Signup Page</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 400px;
+      margin: 40px auto;
+      padding: 0 16px;
+    }
+    .field {
+      margin-bottom: 16px;
+    }
+    input {
+      width: 100%;
+      padding: 8px;
+      margin-top: 4px;
+      box-sizing: border-box;
+    }
+    .strength-bar {
+      height: 6px;
+      background: #e0e0e0;
+      border-radius: 3px;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    #strength-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.2s, background-color 0.2s;
+    }
+    #strength-text {
+      font-size: 0.85em;
+      margin: 4px 0 8px;
+      font-weight: bold;
+    }
+    ul.rules {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      font-size: 0.85em;
+    }
+    ul.rules li {
+      color: #666;
+      margin-bottom: 3px;
+    }
+    ul.rules li.valid {
+      color: #1a7f37;
+    }
+    .feedback {
+      font-size: 0.85em;
+      margin-top: 4px;
+      min-height: 1.2em;
+    }
+  </style>
+</head>
+<body>
+  <h1>Signup</h1>
+
+  <form id="signup-form" action="/signup" method="POST">
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="Username" type="text" minlength="3" maxlength="20" required>
+    </div>
+
+    <div class="field">
+      <label for="email">Email</label>
+      <input id="email" name="Email" type="email">
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="Password" type="password" minlength="8" maxlength="64" required>
+
+      <div class="strength-bar">
+        <div id="strength-fill"></div>
+      </div>
+      <div id="strength-text">Strength: —</div>
+
+      <ul class="rules">
+        <li id="rule-length">✗ 8 to 64 characters</li>
+        <li id="rule-upper">✗ At least 1 uppercase letter</li>
+        <li id="rule-lower">✗ At least 1 lowercase letter</li>
+        <li id="rule-number">✗ At least 1 number</li>
+        <li id="rule-special">✗ At least 1 special character (!@#$%^&*)</li>
+      </ul>
+    </div>
+
+    <div class="field">
+      <label for="confirm-password">Confirm Password</label>
+      <input id="confirm-password" type="password" required>
+      <div id="match-feedback" class="feedback"></div>
+    </div>
+
+    <p id="form-error" style="color: #cf222e; font-weight: bold;"></p>
+
+    <button type="submit">Submit</button>
+  </form>
+
+  <script>
+    const form = document.getElementById('signup-form');
+    const password = document.getElementById('password');
+    const confirmPassword = document.getElementById('confirm-password');
+    const strengthFill = document.getElementById('strength-fill');
+    const strengthText = document.getElementById('strength-text');
+    const matchFeedback = document.getElementById('match-feedback');
+    const formError = document.getElementById('form-error');
+
+    const rules = {
+      length: { el: document.getElementById('rule-length'), test: (v) => v.length >= 8 && v.length <= 64, label: '8 to 64 characters' },
+      upper: { el: document.getElementById('rule-upper'), test: (v) => /[A-Z]/.test(v), label: 'At least 1 uppercase letter' },
+      lower: { el: document.getElementById('rule-lower'), test: (v) => /[a-z]/.test(v), label: 'At least 1 lowercase letter' },
+      number: { el: document.getElementById('rule-number'), test: (v) => /[0-9]/.test(v), label: 'At least 1 number' },
+      special: { el: document.getElementById('rule-special'), test: (v) => /[^A-Za-z0-9]/.test(v), label: 'At least 1 special character (!@#$%^&*)' }
+    };
+
+    function checkStrength() {
+      const val = password.value;
+      let passed = 0;
+
+      for (const key in rules) {
+        const rule = rules[key];
+        const isValid = rule.test(val);
+        rule.el.classList.toggle('valid', isValid);
+        rule.el.textContent = `${isValid ? '✓' : '✗'} ${rule.label}`;
+        if (isValid) passed++;
+      }
+
+      const levels = [
+        { width: '0%', color: '#e0e0e0', text: '—' },
+        { width: '20%', color: '#cf222e', text: 'Very Weak' },
+        { width: '40%', color: '#d97706', text: 'Weak' },
+        { width: '60%', color: '#eab308', text: 'Fair' },
+        { width: '80%', color: '#2da44e', text: 'Good' },
+        { width: '100%', color: '#1a7f37', text: 'Strong' }
+      ];
+
+      const level = val.length === 0 ? levels[0] : levels[passed];
+      strengthFill.style.width = level.width;
+      strengthFill.style.backgroundColor = level.color;
+      strengthText.textContent = `Strength: ${level.text}`;
+      strengthText.style.color = val.length === 0 ? '#333' : level.color;
+
+      return passed === Object.keys(rules).length;
+    }
+
+    function checkMatch() {
+      if (confirmPassword.value.length === 0) {
+        matchFeedback.textContent = '';
+        return false;
+      }
+      if (password.value === confirmPassword.value) {
+        matchFeedback.textContent = '✓ Passwords match';
+        matchFeedback.style.color = '#1a7f37';
+        return true;
+      } else {
+        matchFeedback.textContent = '✗ Passwords do not match';
+        matchFeedback.style.color = '#cf222e';
+        return false;
+      }
+    }
+
+    password.addEventListener('input', () => {
+      checkStrength();
+      if (confirmPassword.value.length > 0) checkMatch();
+    });
+
+    confirmPassword.addEventListener('input', checkMatch);
+
+    form.addEventListener('submit', (event) => {
+      const strongEnough = checkStrength();
+      const matches = checkMatch();
+
+      if (!strongEnough) {
+        event.preventDefault();
+        formError.textContent = 'Please meet all password requirements.';
+      } else if (!matches) {
+        event.preventDefault();
+        formError.textContent = 'Passwords do not match.';
+      } else {
+        formError.textContent = '';
+      }
+    });
+  </script>
+</body>
+</html>
