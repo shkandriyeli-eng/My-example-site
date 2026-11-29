@@ -8,7 +8,7 @@ import social_tools
 import games_dev
 
 app = Flask(__name__)
-app.secret_key = "8f4d9b2e7a1c6f305d8e4b1a9c7f2e6d3b8a0c5e1f4d7b2a9e6c3f0d8b5a1e4c"
+app.secret_key = "a9f4c82b1e7d3a6f9c2b5e8d1a4f7c3b6e9d2a5f8c1b4e7d3a6f9c2b5e8d1a4f"
 
 auth.init_db()
 links_qr.init_links_qr_db()
