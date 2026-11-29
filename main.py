@@ -6,9 +6,10 @@ import auth
 import links_qr
 import social_tools
 import games_dev
+import os
 
 app = Flask(__name__)
-app.secret_key = "a9f4c82b1e7d3a6f9c2b5e8d1a4f7c3b6e9d2a5f8c1b4e7d3a6f9c2b5e8d1a4f"
+app.secret_key = os.getenv("SECRET_CODE")
 
 auth.init_db()
 links_qr.init_links_qr_db()
