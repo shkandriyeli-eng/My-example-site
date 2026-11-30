@@ -23,6 +23,19 @@ def make_board(variant="standard", fen=None):
     cls = VARIANTS.get(variant, VARIANTS["standard"])["cls"]
     return cls(fen) if fen else cls()
 
+def get_crazyhouse_pockets(fen, variant="standard"):
+    if variant != "crazyhouse":
+        return {"white": {}, "black": {}}
+    board = make_board(variant, fen)
+    pockets = {"white": {}, "black": {}}
+    for color, key in [(chess.WHITE, "white"), (chess.BLACK, "black")]:
+        pocket = board.pockets[color]
+        for pt, sym in [(chess.PAWN, "P"), (chess.KNIGHT, "N"), (chess.BISHOP, "B"), (chess.ROOK, "R"), (chess.QUEEN, "Q")]:
+            cnt = pocket.count(pt)
+            if cnt > 0:
+                pockets[key][sym] = cnt
+    return pockets
+
 def init_chess_db():
     with get_db() as conn:
         conn.execute("""
@@ -139,10 +152,18 @@ def join_random_queue(username, variant="standard"):
 
 def get_legal_targets(fen, from_sq, variant="standard"):
     board = make_board(variant, fen)
-    sq_idx = chess.parse_square(from_sq)
     targets = []
+    if from_sq.startswith("drop:"):
+        piece_sym = from_sq.split(":")[1].upper()
+        piece_type = chess.PIECE_SYMBOLS.index(piece_sym.lower())
+        for m in board.legal_moves:
+            if m.drop == piece_type:
+                targets.append({"to": chess.square_name(m.to_square), "capture": False})
+        return targets
+
+    sq_idx = chess.parse_square(from_sq)
     for m in board.legal_moves:
-        if m.from_square == sq_idx:
+        if m.from_square == sq_idx and m.drop is None:
             targets.append({"to": chess.square_name(m.to_square), "capture": board.is_capture(m)})
     return targets
 
@@ -163,6 +184,7 @@ def get_user_chess_games(username):
         d["check_sq"] = chess.square_name(king_sq) if (b.is_check() and king_sq is not None) else ""
         out.append(d)
     return out
+
 def evaluate_board(board, variant="standard"):
     if board.is_variant_win():
         return 99999 if board.turn == chess.WHITE else -99999
@@ -237,7 +259,7 @@ def make_player_move(game_id, username, uci_move):
 
         try:
             move = chess.Move.from_uci(uci_move)
-            if move not in board.legal_moves:
+            if move not in board.legal_moves and len(uci_move) == 4:
                 move = chess.Move.from_uci(uci_move + "q")
             if move not in board.legal_moves:
                 return None, "Illegal move."
@@ -262,6 +284,7 @@ def make_player_move(game_id, username, uci_move):
             "status": status,
             "last_uci": move.uci(),
             "check_sq": chess.square_name(king_sq) if (board.is_check() and king_sq is not None) else "",
+            "pockets": get_crazyhouse_pockets(board.fen(), v),
             "needs_bot": (status == "active" and g["mode"] == "bot")
         }, None
 
@@ -300,6 +323,7 @@ def trigger_bot_move(game_id):
             "moves_pgn": " ".join(san_list),
             "status": status,
             "last_uci": ai_move.uci(),
+            "pockets": get_crazyhouse_pockets(board.fen(), v),
             "check_sq": chess.square_name(king_sq) if (board.is_check() and king_sq is not None) else ""
         }
 

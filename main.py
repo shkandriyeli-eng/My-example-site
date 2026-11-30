@@ -666,6 +666,7 @@ def api_chess_status(game_id):
             "fen": g["fen"],
             "status": g["status"],
             "moves_pgn": g["moves_pgn"],
+            "pockets": chess_engine.get_crazyhouse_pockets(g["fen"], v),
             "check_sq": chess_engine.chess.square_name(king_sq) if (b.is_check() and king_sq is not None) else ""
         })
 

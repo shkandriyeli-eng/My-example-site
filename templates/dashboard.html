@@ -451,7 +451,15 @@
         <div id="review-verdict" style="margin-top:6px; font-weight:bold;"></div>
       </div>
 
+      <div id="promo-bar" style="display:none; margin-bottom:8px; padding:8px; background:var(--sub-bg); border:2px solid var(--accent); border-radius:6px; width:336px; box-sizing:border-box;">
+        <div style="font-size:0.85em; font-weight:bold; margin-bottom:6px;">♟️ Choose Pawn Promotion:</div>
+        <div id="promo-buttons" class="row" style="gap:6px;"></div>
+      </div>
       <div id="chess-board" style="display:grid; grid-template-columns:repeat(8, 42px); border:2px solid var(--border); width:336px; user-select:none;"></div>
+      <div id="crazyhouse-pockets" style="display:none; margin-top:8px; padding:8px; background:var(--sub-bg); border:1px solid var(--border); border-radius:6px; width:336px; box-sizing:border-box;">
+        <div style="font-size:0.8em; color:var(--muted); margin-bottom:4px;">🏠 Crazyhouse Captured Pocket (Click a piece to drop):</div>
+        <div id="pocket-buttons" class="row" style="gap:6px;"></div>
+      </div>
       <div style="margin-top:8px; font-size:0.85em; color:var(--muted);">Moves: <span id="chess-pgn"></span></div>
       {% else %}
       <p style="font-size:0.9em; color:var(--muted);">No chess games yet. Pick a variant and challenge a bot or friend!</p>
@@ -833,7 +841,7 @@
     const CURRENT_USER = {{ user.username | tojson }};
     const WHITE_PIECES = { P:'♙', R:'♖', N:'♘', B:'♗', Q:'♕', K:'♔' };
     const BLACK_PIECES = { p:'♟', r:'♜', n:'♞', b:'♝', q:'♛', k:'♚' };
-    let selectedSquare = null, legalTargets = [], lastMoveUci = '', reviewSteps = [], reviewIdx = 0, inReviewMode = false;
+    let selectedSquare = null, selectedDropPiece = null, legalTargets = [], lastMoveUci = '', reviewSteps = [], reviewIdx = 0, inReviewMode = false;
 
     async function startChess(mode, opponent = '') {
       const bot_level = document.getElementById('chess-bot-elo')?.value || '1000';
@@ -855,6 +863,7 @@
       if (!sel || !sel.options.length) return;
       inReviewMode = false;
       document.getElementById('review-bar').style.display = 'none';
+      document.getElementById('promo-bar').style.display = 'none';
       const opt = sel.options.item(sel.selectedIndex);
       document.getElementById('chess-players-bar').innerHTML = `⬜ <strong>White:</strong> ${opt.dataset.white} &nbsp;|&nbsp; ⬛ <strong>Black:</strong> ${opt.dataset.black}`;
       const chk = opt.dataset.check ? ' — <span style="color:#cf222e;">⚠️ CHECK!</span>' : '';
@@ -862,6 +871,7 @@
       document.getElementById('chess-pgn').textContent = opt.dataset.pgn || '(none)';
       selectedSquare = null; legalTargets = [];
       drawChessFen(opt.dataset.fen, opt.dataset.check, opt.dataset.black === CURRENT_USER);
+      renderCrazyhousePocket(opt.dataset.fen, opt.dataset.variant, opt.dataset.black === CURRENT_USER);
     }
 
     function drawChessFen(fen, checkSq = '', flipBoard = false) {
@@ -920,40 +930,200 @@
         }
       }
     }
-    async function onChessSquareClick(sqName, pieceChar) {
-      if (inReviewMode) return;
+
+    function renderCrazyhousePocket(fen, variant, flipBoard) {
+      const box = document.getElementById('crazyhouse-pockets');
+      const btnRow = document.getElementById('pocket-buttons');
+      if (!box || !btnRow) return;
+      if (variant !== 'crazyhouse') {
+        box.style.display = 'none';
+        return;
+      }
+      box.style.display = 'block';
+      btnRow.innerHTML = '';
+
+      // Parse pocket characters from FEN brackets: e.g., .../PPPPPPPP/RNBQKBNR[PNbr] w ...
+      const bracketMatch = fen.split(' ')[0].match(/\[([A-Za-z]*)\]/);
+      const pocketStr = bracketMatch ? bracketMatch[1] : '';
+      const isWhitePlayer = !flipBoard;
+      const counts = {};
+
+      for (const ch of pocketStr) {
+        const isWPiece = ch === ch.toUpperCase();
+        if ((isWhitePlayer && isWPiece) || (!isWhitePlayer && !isWPiece)) {
+          const sym = ch.toUpperCase();
+          counts[sym] = (counts[sym] || 0) + 1;
+        }
+      }
+
+      const entries = Object.entries(counts);
+      if (!entries.length) {
+        btnRow.innerHTML = '<small style="color:var(--muted);">No captured pieces in pocket yet.</small>';
+        return;
+      }
+
+      for (const [sym, count] of entries) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'small-btn';
+        const icon = isWhitePlayer ? WHITE_PIECES[sym] : BLACK_PIECES[sym.toLowerCase()];
+        btn.innerHTML = `<span style="font-size:1.3rem;">${icon}</span> <strong>x${count}</strong>`;
+        if (selectedDropPiece === sym) btn.style.outline = '2px solid var(--accent)';
+        btn.onclick = () => selectDropPiece(sym);
+        btnRow.appendChild(btn);
+      }
+    }
+
+    async function selectDropPiece(sym) {
       const sel = document.getElementById('chess-select');
       if (!sel) return;
       const opt = sel.options.item(sel.selectedIndex);
       const flip = opt.dataset.black === CURRENT_USER;
 
-      if (selectedSquare && legalTargets.some(t => t.to === sqName)) {
-        const uci = selectedSquare + sqName;
-        selectedSquare = null; legalTargets = [];
-        const d = await postApi(`/api/chess/move/${sel.value}`, { move: uci });
-        if (!d.ok) { drawChessFen(opt.dataset.fen, opt.dataset.check, flip); return notify(d.error || 'Illegal move', true); }
-
-        lastMoveUci = d.last_uci; opt.dataset.fen = d.fen; opt.dataset.pgn = d.moves_pgn; opt.dataset.status = d.status; opt.dataset.check = d.check_sq;
-        loadSelectedChess();
-
-        if (d.needs_bot) {
-          document.getElementById('chess-status-bar').innerHTML = 'Status: 🤖 <em>Computer is thinking...</em>';
-          setTimeout(async () => {
-            const botRes = await postApi(`/api/chess/bot-move/${sel.value}`);
-            if (botRes.ok) {
-              lastMoveUci = botRes.last_uci; opt.dataset.fen = botRes.fen; opt.dataset.pgn = botRes.moves_pgn; opt.dataset.status = botRes.status; opt.dataset.check = botRes.check_sq;
-              loadSelectedChess();
-            }
-          }, 550);
-        }
+      if (selectedDropPiece === sym) {
+        selectedDropPiece = null;
+        legalTargets = [];
+        drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
+        renderCrazyhousePocket(opt.dataset.fen, opt.dataset.variant, flip);
         return;
       }
 
-      if (selectedSquare === sqName || !pieceChar) { selectedSquare = null; legalTargets = []; drawChessFen(opt.dataset.fen, opt.dataset.check, flip); return; }
-      selectedSquare = sqName;
-      const leg = await postApi('/api/chess/legal', { fen: opt.dataset.fen, sq: sqName, variant: opt.dataset.variant });
+      selectedSquare = null;
+      selectedDropPiece = sym;
+      const leg = await postApi('/api/chess/legal', { fen: opt.dataset.fen, sq: `drop:${sym}`, variant: opt.dataset.variant });
       legalTargets = leg.ok ? leg.targets : [];
       drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
+      renderCrazyhousePocket(opt.dataset.fen, opt.dataset.variant, flip);
+    }
+
+    let pendingPromoMove = null;
+
+    function getPieceAtSquare(fen, sqName) {
+      const files = ['a','b','c','d','e','f','g','h'];
+      const col = files.indexOf(sqName[0]);
+      const row = 8 - parseInt(sqName[1], 10);
+      const rows = fen.split(' ')[0].split('/');
+      let c = 0;
+      for (const ch of rows[row]) {
+        if (!isNaN(ch)) c += parseInt(ch, 10);
+        else {
+          if (c === col) return ch;
+          c++;
+        }
+      }
+      return '';
+    }
+
+    function openPromotionPicker(fromSq, toSq, isWhite, variant) {
+      pendingPromoMove = { fromSq, toSq };
+      const bar = document.getElementById('promo-bar');
+      const btnRow = document.getElementById('promo-buttons');
+      btnRow.innerHTML = '';
+
+      // Antichess also allows promoting to a King!
+      const options = variant === 'antichess'
+        ? [['q', 'Queen'], ['r', 'Rook'], ['b', 'Bishop'], ['n', 'Knight'], ['k', 'King']]
+        : [['q', 'Queen'], ['r', 'Rook'], ['b', 'Bishop'], ['n', 'Knight']];
+
+      for (const [code, label] of options) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'small-btn';
+        const icon = isWhite ? WHITE_PIECES[code.toUpperCase()] : BLACK_PIECES[code];
+        btn.innerHTML = `<span style="font-size:1.3rem;">${icon}</span> ${label}`;
+        btn.onclick = () => finishPromotion(code);
+        btnRow.appendChild(btn);
+      }
+      bar.style.display = 'block';
+    }
+
+    async function finishPromotion(promoChar) {
+      if (!pendingPromoMove) return;
+      const { fromSq, toSq } = pendingPromoMove;
+      pendingPromoMove = null;
+      document.getElementById('promo-bar').style.display = 'none';
+      await executeChessMove(`${fromSq}${toSq}${promoChar}`);
+    }
+
+    async function onChessSquareClick(sqName, pieceChar) {
+  if (inReviewMode) return;
+  const sel = document.getElementById('chess-select');
+  if (!sel) return;
+  const opt = sel.options.item(sel.selectedIndex);
+  const flip = opt.dataset.black === CURRENT_USER;
+
+  // 1. Handle Crazyhouse pocket drop placement
+  if (selectedDropPiece && legalTargets.some(t => t.to === sqName)) {
+    const dropMove = `${selectedDropPiece.toUpperCase()}@${sqName}`;
+    selectedDropPiece = null;
+    legalTargets = [];
+    await executeChessMove(dropMove);
+    return;
+  }
+
+  // 2. Handle moving an already-selected board piece (including pawn promotion)
+  if (selectedSquare && legalTargets.some(t => t.to === sqName)) {
+    const movingPiece = getPieceAtSquare(opt.dataset.fen, selectedSquare);
+    const destRank = sqName[1];
+    const isPawnPromo = (movingPiece === 'P' && destRank === '8') || (movingPiece === 'p' && destRank === '1');
+
+    const fromSq = selectedSquare;
+    selectedSquare = null;
+    legalTargets = [];
+
+    if (isPawnPromo) {
+      drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
+      openPromotionPicker(fromSq, sqName, movingPiece === 'P', opt.dataset.variant);
+      return;
+    }
+
+    await executeChessMove(`${fromSq}${sqName}`);
+    return;
+  }
+
+  // 3. Clicking a new square: clear any active drop selection and close any open promotion bar
+  selectedDropPiece = null;
+  document.getElementById('chess-promo-bar')?.remove();
+  renderCrazyhousePocket(opt);
+
+  // If clicking empty square or already-selected square, deselect
+  if (!pieceChar || selectedSquare === sqName) {
+    selectedSquare = null;
+    legalTargets = [];
+    drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
+    return;
+  }
+
+  // 4. Select a new piece and fetch its legal target squares
+  selectedSquare = sqName;
+  const res = await fetch(`/api/chess/legal/${sel.value}?from=${sqName}&t=${encodeURIComponent(T)}`);
+  const d = await res.json();
+  legalTargets = d.ok ? d.targets : [];
+  drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
+}
+
+      async function executeChessMove(uci) {
+      const sel = document.getElementById('chess-select');
+      if (!sel) return;
+      const opt = sel.options.item(sel.selectedIndex);
+      const flip = opt.dataset.black === CURRENT_USER;
+
+      const d = await postApi(`/api/chess/move/${sel.value}`, { move: uci });
+      if (!d.ok) { drawChessFen(opt.dataset.fen, opt.dataset.check, flip); return notify(d.error || 'Illegal move', true); }
+
+      lastMoveUci = d.last_uci; opt.dataset.fen = d.fen; opt.dataset.pgn = d.moves_pgn; opt.dataset.status = d.status; opt.dataset.check = d.check_sq;
+      loadSelectedChess();
+
+      if (d.needs_bot) {
+        document.getElementById('chess-status-bar').innerHTML = 'Status: 🤖 <em>Computer is thinking...</em>';
+        setTimeout(async () => {
+          const botRes = await postApi(`/api/chess/bot-move/${sel.value}`);
+          if (botRes.ok) {
+            lastMoveUci = botRes.last_uci; opt.dataset.fen = botRes.fen; opt.dataset.pgn = botRes.moves_pgn; opt.dataset.status = botRes.status; opt.dataset.check = botRes.check_sq;
+            loadSelectedChess();
+          }
+        }, 550);
+      }
     }
 
     async function openStepReview() {
@@ -1007,6 +1177,7 @@
           document.getElementById('chess-status-bar').innerHTML = `Status: ${d.status}${d.check_sq ? ' — <span style="color:#cf222e;">⚠️ CHECK!</span>' : ''}`;
           document.getElementById('chess-pgn').textContent = d.moves_pgn || '(none)';
           drawChessFen(d.fen, d.check_sq, flip);
+          renderCrazyhousePocket(opt.dataset.fen, opt.dataset.variant, opt.dataset.black === CURRENT_USER);
         }
       }, 3000); // Poll every 3 seconds
     }
