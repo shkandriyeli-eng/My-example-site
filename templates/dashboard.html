@@ -381,6 +381,27 @@
         <button type="submit" class="danger-btn">Submit Report</button>
       </form>
     </div>
+
+    <div class="card">
+      <h2>💡 Send Feedback & Feature Requests</h2>
+      <form onsubmit="submitFeedback(event)">
+        <div class="row">
+          <div class="field">
+            <label>Category</label>
+            <select id="fb-cat">
+              <option value="Feature">New Feature Idea</option>
+              <option value="Bug">Bug Report</option>
+              <option value="General">General Feedback</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Your Message / Proposal</label>
+          <textarea id="fb-msg" rows="3" placeholder="Describe the feature or issue..." required></textarea>
+        </div>
+        <button type="submit" class="btn">Submit to Founder</button>
+      </form>
+    </div>
   </div>
   <!-- TAB 5: GAMES -->
   <div id="view-games" class="view">
@@ -403,6 +424,13 @@
           <option value="crazyhouse" {{ 'selected' if chess_variant_view == 'crazyhouse' else '' }}>🏠 Crazyhouse</option>
           <option value="horde" {{ 'selected' if chess_variant_view == 'horde' else '' }}>🧟 Horde</option>
         </select>
+
+        <select id="chess-color" style="width:125px; margin:0;">
+          <option value="white">⬜ Play White</option>
+          <option value="black">⬛ Play Black</option>
+          <option value="random">🎲 Random Side</option>
+        </select>
+
         <div class="row" style="gap:6px; background:var(--sub-bg); padding:4px 8px; border-radius:4px; border:1px solid var(--border);">
           <label for="chess-bot-elo" style="font-size:0.85em; white-space:nowrap;">🤖 Bot ELO: <strong id="bot-elo-val">600</strong></label>
           <input id="chess-bot-elo" type="range" min="100" max="2200" step="1" value="600" oninput="document.getElementById('bot-elo-val').textContent=this.value" style="width:120px; margin:0;">
@@ -509,6 +537,13 @@
           <option value="classic">Classic Tic-Tac-Toe</option>
           <option value="chinese">🀄 Chinese TTT (3 Pieces)</option>
         </select>
+
+        <select id="ttt-side" style="width:125px; margin:0;">
+          <option value="random">🎲 Random Side</option>
+          <option value="x">Play as X (First)</option>
+          <option value="o">Play as O (Second)</option>
+        </select>
+
         <input id="ttt-opp" type="text" placeholder="Opponent or dummy bot..." style="flex:1; margin:0;" required>
         <button type="submit" class="btn">Challenge</button>
       </form>
@@ -734,6 +769,30 @@
     </div>
   </div>
   {% endif %}
+  {% if user.is_founder %}
+    <div class="card" style="border: 2px solid var(--accent);">
+      <h2>👑 Founder's Secret Feedback Inbox</h2>
+      <p style="font-size: 0.85em; color: var(--muted);">Only accounts marked as founder can view this section.</p>
+      {% if feedback_list %}
+      <table>
+        <thead><tr><th>User</th><th>Category</th><th>Message</th><th>Date</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for f in feedback_list %}
+          <tr id="fb-row-{{ f.id }}">
+            <td><strong>{{ f.username }}</strong></td>
+            <td><span class="badge badge-admin">{{ f.category }}</span></td>
+            <td style="max-width: 260px; word-break: break-word;">{{ f.message }}</td>
+            <td><small style="color:var(--muted);">{{ f.created_at }}</small></td>
+            <td><button type="button" class="small-btn danger-btn" onclick="delFeedback({{ f.id }})">Dismiss</button></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p style="font-size: 0.9em; color: var(--muted);">No feedback submissions yet.</p>
+      {% endif %}
+    </div>
+    {% endif %}
   <script>
     const T = {{ token | tojson }};
     const WORDLE_TARGET = {{ wordle_target | tojson }};
@@ -834,6 +893,28 @@
       if (type === 'email') return `mailto:${document.getElementById('e-to')?.value||''}?subject=${encodeURIComponent(document.getElementById('e-sub')?.value||'')}`;
       if (type === 'event') return `BEGIN:VEVENT\nSUMMARY:${document.getElementById('ev-title')?.value||''}\nDTSTART:${document.getElementById('ev-date')?.value||'20261201'}\nEND:VEVENT`;
       return document.getElementById('qr-data')?.value || window.location.origin;
+    }
+
+    async function startChess(mode, opponent = '') {
+      const bot_level = document.getElementById('chess-bot-elo')?.value || '1000';
+      const variant = document.getElementById('chess-variant')?.value || 'standard';
+      const colorPref = document.getElementById('chess-color')?.value || 'white';
+
+      const d = await postApi('/api/chess/create', { mode, opponent, bot_level, variant, color: colorPref });
+      if (!d.ok) return notify(d.error || 'Could not start game', true);
+      location.href = `/dashboard?t=${T}&tab=games&cv=${variant}`;
+    }
+
+    async function createTtt(e) {
+      e.preventDefault();
+      const sidePref = document.getElementById('ttt-side')?.value || 'random';
+      const d = await postApi('/api/games/ttt/create', {
+        opponent: document.getElementById('ttt-opp').value,
+        mode: document.getElementById('ttt-mode').value,
+        side: sidePref
+      });
+      if (!d.ok) return notify(d.error, true);
+      location.href = `/dashboard?t=${T}&tab=games`;
     }
 
     // --- Chess Board, Matchmaking & Analysis ---
@@ -1091,14 +1172,17 @@
     selectedSquare = null;
     legalTargets = [];
     drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
-    return;
   }
 
   // 4. Select a new piece and fetch its legal target squares
+  // Select a new piece and fetch its legal target squares via POST
   selectedSquare = sqName;
-  const res = await fetch(`/api/chess/legal/${sel.value}?from=${sqName}&t=${encodeURIComponent(T)}`);
-  const d = await res.json();
-  legalTargets = d.ok ? d.targets : [];
+  const leg = await postApi('/api/chess/legal', {
+    fen: opt.dataset.fen,
+    sq: sqName,
+    variant: opt.dataset.variant
+  });
+  legalTargets = leg.ok ? leg.targets : [];
   drawChessFen(opt.dataset.fen, opt.dataset.check, flip);
 }
 
@@ -1524,6 +1608,23 @@
       await postApi('/api/appearance', { dark_mode: document.getElementById('set-dark').checked ? '1' : '0', accent_color: document.getElementById('set-accent').value, avatar_color: document.getElementById('set-avatar').value });
       location.href = `/dashboard?t=${T}&tab=profile`;
     }
+
+    async function submitFeedback(e) {
+      e.preventDefault();
+      const d = await postApi('/api/feedback/submit', {
+        category: document.getElementById('fb-cat').value,
+        message: document.getElementById('fb-msg').value
+      });
+      if (!d.ok) return notify(d.error, true);
+      document.getElementById('fb-msg').value = '';
+      notify('Feedback sent directly to the founder!');
+    }
+
+    async function delFeedback(fid) {
+      const d = await postApi(`/api/admin/feedback/delete/${fid}`);
+      if (d.ok) document.getElementById(`fb-row-${fid}`)?.remove();
+    }
+
     async function adminPost(url) {
       const d = await postApi(url);
       if (!d.ok) return notify(d.error || 'Action failed', true);

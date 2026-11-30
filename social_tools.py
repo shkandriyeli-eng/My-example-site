@@ -71,6 +71,34 @@ def init_social_db():
     if "custom_text" not in cols:
         conn.execute("ALTER TABLE poll_votes ADD COLUMN custom_text TEXT DEFAULT ''")
 
+def init_feedback_db():
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS site_feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                category TEXT DEFAULT 'Feature',
+                message TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+def submit_feedback(username, category, message):
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO site_feedback (username, category, message) VALUES (?, ?, ?)",
+            (username, category, message.strip())
+        )
+
+def get_all_feedback():
+    with get_db() as conn:
+        rows = conn.execute("SELECT * FROM site_feedback ORDER BY id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+def delete_feedback(feedback_id):
+    with get_db() as conn:
+        conn.execute("DELETE FROM site_feedback WHERE id = ?", (feedback_id,))
+
 # --- #44 Polls & Voting (Supports "Other: ____" & Changing Votes) ---
 def create_poll(creator_name, question, options_list, allow_other=False):
     opts = [o.strip() for o in options_list if o.strip()][:6]

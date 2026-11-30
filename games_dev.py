@@ -46,17 +46,28 @@ def _check_ttt_winner(board, player_x, player_o):
         return "Draw"
     return ""
 
-def create_ttt_game(player_x, player_o, mode="classic"):
-    if mode not in ("classic", "chinese"):
-        mode = "classic"
+def create_ttt_game(username, opponent, mode="classic", side="random"):
     with get_db() as conn:
-        target = conn.execute("SELECT username FROM users WHERE username = ?", (player_o.strip(),)).fetchone()
-        if not target:
+        opp = opponent.strip()
+        if not opp:
+            return False, "Opponent required."
+        if opp == username:
+            return False, "Cannot play against yourself."
+
+        target = conn.execute("SELECT username FROM users WHERE username = ?", (opp,)).fetchone()
+        if not target and not opp.startswith("Bot_"):
             return False, "Opponent username not found."
-        if target["username"] == player_x:
-            return False, "Challenge another account or dummy bot!"
-        conn.execute("INSERT INTO ttt_games (player_x, player_o, mode) VALUES (?, ?, ?)", (player_x, target["username"], mode))
-    return True, None
+
+        # Assign X and O based on side preference
+        p_x, p_o = username, opp
+        if side == "o" or (side == "random" and random.choice([True, False])):
+            p_x, p_o = opp, username
+
+        conn.execute(
+            "INSERT INTO ttt_games (player_x, player_o, board, turn, mode) VALUES (?, ?, '.........', 'X', ?)",
+            (p_x, p_o, mode)
+        )
+        return True, None
 
 def _apply_ttt_step(board, mark, mode, from_idx, to_idx):
     count = board.count(mark)

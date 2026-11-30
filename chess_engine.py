@@ -110,16 +110,22 @@ def _update_elo(white_user, black_user, result_code, bot_level="600", variant="s
             )
     return delta
 
-def create_chess_game(white_user, black_user, mode="friend", bot_level="600", variant="standard"):
+def create_chess_game(white_user, black_user, mode="friend", bot_level="600", variant="standard", color="white"):
     if variant not in VARIANTS:
         variant = "standard"
     get_player_ratings_all(white_user)
     board = make_board(variant)
+
+    # Handle color preference
+    actual_white, actual_black = white_user, black_user.strip()
+    if color == "black" or (color == "random" and random.choice([True, False])):
+        actual_white, actual_black = actual_black, actual_white
+
     with get_db() as conn:
         if mode == "bot":
             lvl = max(100, min(2200, int(bot_level or 600)))
             bot_level = str(lvl)
-            black_user = f"Bot_{lvl}_ELO"
+            actual_black = f"Bot_{lvl}_ELO"
         else:
             target = conn.execute("SELECT username, is_dummy FROM users WHERE username = ?", (black_user.strip(),)).fetchone()
             if not target:
@@ -128,11 +134,13 @@ def create_chess_game(white_user, black_user, mode="friend", bot_level="600", va
                 return None, "Cannot play against yourself."
             if target["is_dummy"]:
                 mode, bot_level = "bot", "600"
+                actual_black = f"Bot_600_ELO"
             else:
                 get_player_ratings_all(target["username"])
+
         cur = conn.execute(
             "INSERT INTO chess_games (white_user, black_user, fen, mode, bot_level, variant) VALUES (?, ?, ?, ?, ?, ?)",
-            (white_user, black_user.strip(), board.fen(), mode, bot_level, variant)
+            (actual_white, actual_black, board.fen(), mode, bot_level, variant)
         )
         return cur.lastrowid, None
 

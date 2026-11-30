@@ -14,6 +14,7 @@ app.secret_key = os.getenv("SECRET_CODE")
 auth.init_db()
 links_qr.init_links_qr_db()
 social_tools.init_social_db()
+social_tools.init_feedback_db()
 games_dev.init_games_db()
 chess_engine.init_chess_db()
 
@@ -123,6 +124,7 @@ def dashboard():
         "chess_lb": chess_engine.get_chess_leaderboard(request.args.get("cv", "standard")),
         "chat": social_tools.get_recent_chat(),
         "dms": [] if is_guest else social_tools.get_user_dms(user["id"]),
+        "feedback_list": social_tools.get_all_feedback() if user["is_founder"] else [],
         "polls": social_tools.get_polls(0 if is_guest else user["id"]),
         "reaction_lb": games_dev.get_reaction_leaderboard(),
         "ttt_games": [] if is_guest else games_dev.get_user_ttt_games(user["username"]),
@@ -494,6 +496,25 @@ def api_admin_actions(action, target_id=None):
         social_tools.dismiss_report(target_id)
     elif action == "maintenance" and user["is_founder"]:
         auth.set_maintenance_mode(not auth.is_maintenance_mode())
+    return jsonify({"ok": True})
+
+@app.route("/api/feedback/submit", methods=["POST"])
+def api_submit_feedback():
+    user, _ = get_current_user()
+    if not user:
+        return jsonify({"ok": False, "error": "Not logged in"}), 401
+    msg = request.form.get("message", "").strip()
+    if not msg:
+        return jsonify({"ok": False, "error": "Message cannot be empty"}), 400
+    social_tools.submit_feedback(user["username"], request.form.get("category", "Feature"), msg)
+    return jsonify({"ok": True})
+
+@app.route("/api/admin/feedback/delete/<int:fid>", methods=["POST"])
+def api_delete_feedback(fid):
+    user, _ = get_current_user()
+    if not user or not user["is_founder"]:
+        return jsonify({"ok": False, "error": "Founder access required"}), 403
+    social_tools.delete_feedback(fid)
     return jsonify({"ok": True})
 
 @app.route("/import-data", methods=["POST"])
