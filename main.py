@@ -19,8 +19,40 @@ chess_engine.init_chess_db()
 
 ACTIVE_TABS = {}
 
+@app.before_request
+def block_guest_writes():
+    token = request.args.get("t") or request.form.get("t")
+    if token == "guest":
+        restricted_prefixes = (
+            "/api/links/", "/api/bundles/", "/api/qr/save", "/api/qr/delete",
+            "/api/clipboard", "/api/secret/", "/api/chat/", "/api/dm/",
+            "/api/polls/", "/api/report", "/api/games/ttt/", "/api/chess/",
+            "/api/appearance", "/update-", "/delete-account", "/export-data", "/import-data"
+        )
+        if request.path.startswith(restricted_prefixes):
+            return jsonify({"ok": False, "error": "Please sign up or log in to use this feature!"}), 403
+
 def get_current_user():
     token = request.args.get("t") or request.form.get("t")
+    if token == "guest":
+        if auth.is_maintenance_mode():
+            return None, None
+        return {
+            "id": 0,
+            "username": "Guest",
+            "email": "",
+            "is_founder": False,
+            "is_dummy": False,
+            "is_admin": False,
+            "is_suspended": False,
+            "is_guest": True,
+            "dark_mode": False,
+            "accent_color": "#0969da",
+            "avatar_color": "#6e7781",
+            "custom_title": "Guest",
+            "custom_404_url": ""
+        }, "guest"
+
     if not token or token not in ACTIVE_TABS:
         return None, None
     user = auth.get_user(ACTIVE_TABS[token])
@@ -29,6 +61,7 @@ def get_current_user():
         return None, None
     if auth.is_maintenance_mode() and not user["is_admin"]:
         return None, None
+    user["is_guest"] = False
     return user, token
 
 @app.route("/")
@@ -64,29 +97,36 @@ def login():
         return error_msg, 401
     return render_template("login.html")
 
+@app.route("/guest")
+def guest_login():
+    if auth.is_maintenance_mode():
+        return "Site is currently in Maintenance Mode.", 503
+    return redirect("/dashboard?t=guest&tab=qr")
+
 @app.route("/dashboard")
 def dashboard():
     user, token = get_current_user()
     if not user:
         return redirect("/login")
 
+    is_guest = user.get("is_guest", False)
     data = {
         "user": user,
         "token": token,
-        "links": links_qr.get_user_links(user["id"]),
-        "bundles": links_qr.get_user_bundles(user["id"]),
-        "saved_qrs": links_qr.get_saved_qrs(user["id"]),
-        "clipboard": social_tools.get_clipboard(user["id"]),
-        "chess_games": chess_engine.get_user_chess_games(user["username"]),
-        "chess_ratings": chess_engine.get_player_ratings_all(user["username"]),
+        "links": [] if is_guest else links_qr.get_user_links(user["id"]),
+        "bundles": [] if is_guest else links_qr.get_user_bundles(user["id"]),
+        "saved_qrs": [] if is_guest else links_qr.get_saved_qrs(user["id"]),
+        "clipboard": {"content": "", "updated_at": "Sign up to sync"} if is_guest else social_tools.get_clipboard(user["id"]),
+        "chess_games": [] if is_guest else chess_engine.get_user_chess_games(user["username"]),
+        "chess_ratings": {"standard": {"elo": 100, "wins": 0, "losses": 0}} if is_guest else chess_engine.get_player_ratings_all(user["username"]),
         "chess_variant_view": request.args.get("cv", "standard"),
         "chess_lb": chess_engine.get_chess_leaderboard(request.args.get("cv", "standard")),
         "chat": social_tools.get_recent_chat(),
-        "dms": social_tools.get_user_dms(user["id"]),
-        "polls": social_tools.get_polls(user["id"]),
+        "dms": [] if is_guest else social_tools.get_user_dms(user["id"]),
+        "polls": social_tools.get_polls(0 if is_guest else user["id"]),
         "reaction_lb": games_dev.get_reaction_leaderboard(),
-        "ttt_games": games_dev.get_user_ttt_games(user["username"]),
-        "wordle": games_dev.get_wordle_status(user["id"]),
+        "ttt_games": [] if is_guest else games_dev.get_user_ttt_games(user["username"]),
+        "wordle": {"streak": 0, "solved_today": False} if is_guest else games_dev.get_wordle_status(user["id"]),
         "wordle_target": games_dev.get_daily_word(),
         "all_users": auth.get_all_users() if user["is_admin"] else [],
         "all_links": links_qr.get_all_links_admin() if user["is_admin"] else [],
@@ -95,10 +135,11 @@ def dashboard():
         "maintenance": auth.is_maintenance_mode(),
         "msg": request.args.get("msg", ""),
         "err": request.args.get("err", ""),
-        "tab": request.args.get("tab", "links"),
-        "dm_groups": social_tools.get_grouped_dms(user["id"]),
+        "tab": request.args.get("tab", "qr" if is_guest else "links"),
+        "dm_groups": {} if is_guest else social_tools.get_grouped_dms(user["id"]),
         "snake_lb": games_dev.get_snake_leaderboard(),
     }
+
     return render_template("dashboard.html", **data)
 
 # --- Profile, Appearance & Data Export (#81, #82, #83, #85) ---

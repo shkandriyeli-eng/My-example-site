@@ -64,7 +64,12 @@
   <div id="backdrop" class="drawer-backdrop"></div>
   <nav id="drawer" class="drawer">
     <button id="close-menu" class="drawer-close">&times;</button>
-    <button type="button" id="nav-profile" class="nav-item profile-nav">👤 Profile ({{ user.username }})</button>
+    {% if user.is_guest %}
+      <a href="/login" class="nav-item profile-nav" style="text-decoration:none; display:block; box-sizing:border-box;">🔑 Login</a>
+      <a href="/signup" class="nav-item profile-nav" style="text-decoration:none; display:block; box-sizing:border-box;">📝 Sign Up</a>
+    {% else %}
+      <button type="button" id="nav-profile" class="nav-item profile-nav">👤 Profile ({{ user.username }})</button>
+    {% endif %}
     <button type="button" id="nav-links" class="nav-item active">🔗 Links & Bundles</button>
     <button type="button" id="nav-qr" class="nav-item">📱 QR Studio</button>
     <button type="button" id="nav-notes" class="nav-item">📋 Clipboard & Secrets</button>
@@ -86,6 +91,12 @@
       <div class="avatar">{{ user.username|upper }}</div>
     </div>
   </header>
+
+  {% if user.is_guest %}
+  <div style="background:var(--sub-bg); border:1px solid var(--border); padding:10px 14px; border-radius:6px; margin-bottom:16px; font-size:0.9em; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+    <span>👀 <strong>Guest Mode:</strong> You can generate QR codes, view polls/chat, play Snake, Reaction Test, Wordle, and use Dev Tools. <a href="/signup" style="color:var(--accent); font-weight:bold;">Sign up</a> to save links, chat, or play multiplayer!</span>
+  </div>
+  {% endif %}
 
   <div id="live-alert" class="alert-ok" style="display:none;"></div>
   {% if msg %}<div class="alert-ok">✓ {{ msg }}</div>{% endif %}
@@ -1332,8 +1343,10 @@
 
     async function quickToggleDark() {
       document.body.classList.toggle('dark');
+      if (T === 'guest') return;
       const isDark = document.body.classList.contains('dark');
-      document.getElementById('set-dark').checked = isDark;
+      const setDarkEl = document.getElementById('set-dark');
+      if (setDarkEl) setDarkEl.checked = isDark;
       await postApi('/api/appearance', { dark_mode: isDark ? '1' : '0', accent_color: document.getElementById('set-accent').value, avatar_color: document.getElementById('set-avatar').value });
     }
     async function saveAppearance() {
