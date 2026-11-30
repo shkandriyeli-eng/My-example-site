@@ -43,8 +43,6 @@ def signup():
         username = request.form["Username"]
         email = request.form.get("Email", "")
         password = request.form["Password"]
-        if not email.strip():
-            return "Email is required to sign up.", 400
         if auth.signup(username, email, password):
             return redirect("/login")
         return "Username or email already exists.", 400
@@ -226,19 +224,27 @@ def resolve_short(code):
     link, status = links_qr.lookup_link(code)
     if status == "not_found":
         return render_template("link_preview.html", mode="error", message="That short link does not exist."), 404
+
     owner = auth.get_user(link["user_id"])
     if status == "expired":
         if owner and owner["custom_404_url"]:
             return redirect(owner["custom_404_url"])
         return render_template("link_preview.html", mode="error", message="This link has expired or reached its click limit."), 410
+
     if link["pin"]:
         if request.method == "GET":
             return render_template("link_preview.html", mode="pin", err="")
         if request.form.get("pin", "") != link["pin"]:
             return render_template("link_preview.html", mode="pin", err="Incorrect PIN.")
-    links_qr.increment_link_click(link["id"])
-    if link["show_preview"]:
+
+    # GET requests show the preview gate (stops background preview bots)
+    # Note: If you only want this gate on links with max_clicks or show_preview,
+    # change the line below to: if request.method == "GET" and (link["show_preview"] or link["max_clicks"] > 0):
+    if request.method == "GET":
         return render_template("link_preview.html", mode="preview", link=link)
+
+    # POST request: Human clicked "Continue to Site"
+    links_qr.increment_link_click(link["id"])
     return redirect(link["target_url"])
 
 @app.route("/api/qr")
@@ -295,10 +301,15 @@ def api_create_secret():
     code = social_tools.create_secret_note(content, request.form.get("max_views", 1))
     return jsonify({"ok": True, "url": f"{request.host_url}secret/{code}"})
 
-@app.route("/secret/<code>")
+@app.route("/secret/<code>", methods=["GET", "POST"])
 def view_secret_note(code):
+    if request.method == "GET":
+        note_meta = social_tools.peek_secret_note(code)
+        return render_template("secret.html", mode="reveal", note=note_meta)
+
+    # POST request: Human clicked "Click to Reveal Secret"
     note = social_tools.read_and_burn_secret(code)
-    return render_template("secret.html", note=note)
+    return render_template("secret.html", mode="view", note=note)
 
 @app.route("/api/chat/post", methods=["POST"])
 def api_chat_post():
@@ -596,6 +607,43 @@ def api_chess_delete(game_id):
         return jsonify({"ok": False}), 401
     chess_engine.delete_chess_game(game_id, user["username"])
     return jsonify({"ok": True})
+
+@app.route("/api/chess/status/<int:game_id>")
+def api_chess_status(game_id):
+    user, _ = get_current_user()
+    if not user:
+        return jsonify({"ok": False}), 401
+    with chess_engine.get_db() as conn:
+        g = conn.execute("SELECT * FROM chess_games WHERE id = ?", (game_id,)).fetchone()
+        if not g:
+            return jsonify({"ok": False}), 404
+        v = g["variant"] or "standard"
+        b = chess_engine.make_board(v, g["fen"])
+        king_sq = b.king(b.turn)
+        return jsonify({
+            "ok": True,
+            "fen": g["fen"],
+            "status": g["status"],
+            "moves_pgn": g["moves_pgn"],
+            "check_sq": chess_engine.chess.square_name(king_sq) if (b.is_check() and king_sq is not None) else ""
+        })
+
+@app.route("/api/games/ttt/status/<int:game_id>")
+def api_ttt_status(game_id):
+    user, _ = get_current_user()
+    if not user:
+        return jsonify({"ok": False}), 401
+    with games_dev.get_db() as conn:
+        g = conn.execute("SELECT * FROM ttt_games WHERE id = ?", (game_id,)).fetchone()
+        if not g:
+            return jsonify({"ok": False}), 404
+        return jsonify({
+            "ok": True,
+            "board": g["board"],
+            "turn": g["turn"],
+            "winner": g["winner"],
+            "mode": g["mode"]
+        })
 
 if __name__ == "__main__":
     app.run(debug=True)

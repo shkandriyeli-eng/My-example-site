@@ -971,6 +971,35 @@
       if (sel && (await postApi(`/api/chess/delete/${sel.value}`)).ok) location.href = `/dashboard?t=${T}&tab=games`;
     }
 
+    let chessPollInterval = null;
+
+    function startChessPolling() {
+      if (chessPollInterval) clearInterval(chessPollInterval);
+      chessPollInterval = setInterval(async () => {
+        if (inReviewMode) return;
+        const sel = document.getElementById('chess-select');
+        if (!sel || !sel.value) return;
+
+        const res = await fetch(`/api/chess/status/${sel.value}?t=${encodeURIComponent(T)}`);
+        const d = await res.json();
+        if (!d.ok) return;
+
+        const opt = sel.options.item(sel.selectedIndex);
+        // If the FEN or status changed on the server, update UI automatically
+        if (opt.dataset.fen !== d.fen || opt.dataset.status !== d.status) {
+          opt.dataset.fen = d.fen;
+          opt.dataset.status = d.status;
+          opt.dataset.pgn = d.moves_pgn;
+          opt.dataset.check = d.check_sq;
+
+          const flip = opt.dataset.black === CURRENT_USER;
+          document.getElementById('chess-status-bar').innerHTML = `Status: ${d.status}${d.check_sq ? ' — <span style="color:#cf222e;">⚠️ CHECK!</span>' : ''}`;
+          document.getElementById('chess-pgn').textContent = d.moves_pgn || '(none)';
+          drawChessFen(d.fen, d.check_sq, flip);
+        }
+      }, 3000); // Poll every 3 seconds
+    }
+
     function renderQr() {
       const fg = document.getElementById('qr-fg').value;
       const bg = document.getElementById('qr-bg').value;
@@ -1223,6 +1252,39 @@
       }
     }
 
+    let tttPollInterval = null;
+
+    function startTttPolling() {
+      if (tttPollInterval) clearInterval(tttPollInterval);
+      tttPollInterval = setInterval(async () => {
+        const tttCards = document.querySelectorAll('[id^="ttt-game-"]');
+        for (const card of tttCards) {
+          const gid = card.id.split('-').at(-1);
+          const res = await fetch(`/api/games/ttt/status/${gid}?t=${encodeURIComponent(T)}`);
+          const d = await res.json();
+          if (!d.ok) continue;
+
+          for (let i = 0; i < 9; i++) {
+            const btn = document.getElementById(`ttt-cell-${gid}-${i}`);
+            if (btn) {
+              const char = d.board.at(i) === '.' ? '' : d.board.at(i);
+              if (btn.textContent !== char) btn.textContent = char;
+            }
+          }
+
+          const st = document.getElementById(`ttt-status-${gid}`);
+          if (st) {
+            if (d.winner) {
+              st.innerHTML = `<span class="badge badge-founder">Result: ${d.winner}</span>`;
+              document.getElementById(`ttt-forfeit-${gid}`)?.remove();
+            } else {
+              st.textContent = `Turn: ${d.turn}`;
+            }
+          }
+        }
+      }, 3000); // Poll every 3 seconds
+    }
+
     let wordleGuesses = 0;
     function submitWordle() {
       const g = document.getElementById('wordle-guess').value.toUpperCase().trim();
@@ -1292,6 +1354,8 @@
       document.querySelectorAll('.user-row').forEach(r => r.style.display = r.dataset.name.includes(q) ? '' : 'none');
     }
     loadSelectedChess();
+    startChessPolling();
+    startTttPolling();
     renderQr();
     switchView({{ tab | tojson }});
   </script>

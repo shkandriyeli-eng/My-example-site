@@ -25,7 +25,9 @@
       <h2>🔗 Destination Preview</h2>
       <p>You are about to visit:</p>
       <p style="word-break: break-all; background:#f6f8fa; padding:10px; border-radius:4px;"><strong>{{ link.target_url }}</strong></p>
-      <a class="btn" href="{{ link.target_url }}">Continue to Site →</a>
+      <form method="POST">
+        <button type="submit" class="btn">Continue to Site →</button>
+      </form>
     {% else %}
       <h2>⚠️ Link Unavailable</h2>
       <p>{{ message }}</p>

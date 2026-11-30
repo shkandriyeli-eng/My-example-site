@@ -142,6 +142,13 @@ def create_secret_note(content, max_views=1):
         conn.execute("INSERT INTO secret_notes (code, content, views_left) VALUES (?, ?, ?)", (code, content, views))
     return code
 
+def peek_secret_note(code):
+    with get_db() as conn:
+        row = conn.execute("SELECT views_left FROM secret_notes WHERE code = ?", (code,)).fetchone()
+        if not row:
+            return None
+        return {"views_left": row["views_left"]}
+
 def read_and_burn_secret(code):
     with get_db() as conn:
         row = conn.execute("SELECT id, content, views_left FROM secret_notes WHERE code = ?", (code,)).fetchone()
