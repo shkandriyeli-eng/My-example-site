@@ -79,6 +79,9 @@
     {% if user.is_admin %}
       <button type="button" id="nav-admin" class="nav-item">🛡️ Admin Panel</button>
     {% endif %}
+    {% if user.is_founder %}
+      <button type="button" id="nav-founder" class="nav-item">👑 Founder Panel</button>
+    {% endif %}
   </nav>
 
   <header>
@@ -769,7 +772,9 @@
     </div>
   </div>
   {% endif %}
+  <!-- TAB 9: FOUNDER PANEL -->
   {% if user.is_founder %}
+  <div id="view-founder" class="view">
     <div class="card" style="border: 2px solid var(--accent);">
       <h2>👑 Founder's Secret Feedback Inbox</h2>
       <p style="font-size: 0.85em; color: var(--muted);">Only accounts marked as founder can view this section.</p>
@@ -792,7 +797,8 @@
       <p style="font-size: 0.9em; color: var(--muted);">No feedback submissions yet.</p>
       {% endif %}
     </div>
-    {% endif %}
+  </div>
+  {% endif %}
   <script>
     const T = {{ token | tojson }};
     const WORDLE_TARGET = {{ wordle_target | tojson }};
@@ -803,7 +809,7 @@
     document.getElementById('open-menu').onclick = () => { drawer.classList.add('open'); backdrop.classList.add('open'); };
     document.getElementById('close-menu').onclick = backdrop.onclick = () => { drawer.classList.remove('open'); backdrop.classList.remove('open'); };
 
-    const tabNames = ['links', 'qr', 'notes', 'social', 'games', 'dev', 'profile', 'admin'];
+    const tabNames = ['links', 'qr', 'notes', 'social', 'games', 'dev', 'profile', 'admin', 'founder'];
     function switchView(name) {
       tabNames.forEach(k => {
         const v = document.getElementById('view-' + k);
